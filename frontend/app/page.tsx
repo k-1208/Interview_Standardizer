@@ -169,7 +169,11 @@ function LoginPageContent() {
                 <Label htmlFor="password" className="text-sm font-medium text-slate-700">
                   Password
                 </Label>
-                <button type="button" className="text-xs text-indigo-600 hover:text-indigo-700 font-medium transition-colors">
+                <button
+                  type="button"
+                  onClick={() => router.push(email ? `/forgot-password?email=${encodeURIComponent(email)}` : "/forgot-password")}
+                  className="text-xs text-indigo-600 hover:text-indigo-700 font-medium transition-colors"
+                >
                   Forgot password?
                 </button>
               </div>
@@ -215,16 +219,19 @@ function LoginPageContent() {
             ) : null}
           </form>
 
-          <p className="mt-8 text-center text-sm text-slate-500">
-            Don&apos;t have an account?{" "}
-            <button
-              type="button"
-              onClick={() => router.push(inviteToken ? `/register?inviteToken=${inviteToken}` : "/register")}
-              className="text-indigo-600 font-semibold hover:text-indigo-700 transition-colors"
-            >
-              Request access
-            </button>
-          </p>
+          {/* Accounts are created by invitation only; invited users without an account set one up here. */}
+          {inviteToken ? (
+            <p className="mt-8 text-center text-sm text-slate-500">
+              Don&apos;t have an account yet?{" "}
+              <button
+                type="button"
+                onClick={() => router.push(`/register?inviteToken=${encodeURIComponent(inviteToken)}`)}
+                className="text-indigo-600 font-semibold hover:text-indigo-700 transition-colors"
+              >
+                Create it from your invitation
+              </button>
+            </p>
+          ) : null}
         </div>
       </section>
     </main>

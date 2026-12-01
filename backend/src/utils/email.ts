@@ -457,3 +457,70 @@ export const generateCandidateAssignedTemplate = (data: CandidateAssignedTemplat
 	return { subject, htmlContent, textContent };
 };
 
+
+interface PasswordResetTemplateData {
+	name: string;
+	resetLink: string;
+	expiresInMinutes: number;
+}
+
+export const generatePasswordResetEmailTemplate = (data: PasswordResetTemplateData) => {
+	const name = (data.name || 'there').trim();
+	const resetLink = (data.resetLink || '').trim();
+	const minutes = data.expiresInMinutes;
+
+	const safeName = escapeHtml(name);
+	const safeResetLink = escapeHtml(resetLink);
+
+	const subject = 'Reset your InterviewIQ password';
+
+	const htmlContent = `
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>${escapeHtml(subject)}</title>
+		<style>
+			body { margin: 0; padding: 0; background: #f8fafc; color: #111827; font-family: Arial, sans-serif; line-height: 1.6; }
+			.container { max-width: 640px; margin: 24px auto; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden; }
+			.header { background: linear-gradient(135deg, #4338ca, #6366f1); color: #ffffff; padding: 28px 24px; text-align: center; }
+			.header h1 { margin: 0; font-size: 22px; }
+			.content { padding: 28px 24px; }
+			.button-wrap { text-align: center; margin: 24px 0; }
+			.button { display: inline-block; background: #4f46e5; color: #ffffff !important; text-decoration: none; font-weight: 700; padding: 12px 24px; border-radius: 8px; }
+			.link-box { margin-top: 10px; padding: 10px; background: #f9fafb; border: 1px dashed #cbd5e1; border-radius: 8px; word-break: break-all; font-family: monospace; font-size: 12px; color: #4338ca; }
+			.footer { border-top: 1px solid #e5e7eb; padding: 16px 24px 24px; font-size: 12px; color: #6b7280; text-align: center; }
+		</style>
+	</head>
+	<body>
+		<div class="container">
+			<div class="header"><h1>Reset your password</h1></div>
+			<div class="content">
+				<p>Hello <strong>${safeName}</strong>,</p>
+				<p>We received a request to reset the password for your InterviewIQ account.</p>
+				<div class="button-wrap">
+					<a class="button" href="${safeResetLink}" target="_blank" rel="noopener noreferrer">Choose a new password</a>
+				</div>
+				<p>This link expires in <strong>${minutes} minutes</strong> and can be used once.</p>
+				<p style="margin-bottom: 8px;">If the button does not work, use this link:</p>
+				<div class="link-box">${safeResetLink}</div>
+				<p>If you did not ask for this, you can ignore this email — your password will not change.</p>
+			</div>
+			<div class="footer">This is an automated email. Please do not reply directly.</div>
+		</div>
+	</body>
+</html>
+`;
+
+	const textContent = `Hello ${name},
+
+We received a request to reset the password for your InterviewIQ account.
+
+Choose a new password here (expires in ${minutes} minutes, single use):
+${resetLink}
+
+If you did not ask for this, you can ignore this email — your password will not change.`;
+
+	return { subject, htmlContent, textContent };
+};

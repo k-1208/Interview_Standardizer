@@ -6,7 +6,9 @@ This app treats **Workspace** as the tenant boundary (candidates, uploads, inter
 
 ### 1. Founder (creates the organization)
 
-1. **Sign up** at `/register` with name, work email, organization name, password.
+Sign-up is **invitation-only** by default. The first organisation and its owner come from the seed (`./run.sh` / `npm run seed:plaksha`). Open sign-up below only works with `ALLOW_SELF_REGISTRATION=true` on the API.
+
+1. **Sign up** at `/register` with name, work email, organization name, password (only with `ALLOW_SELF_REGISTRATION=true`).
 2. Backend atomically creates:
    - `User`
    - `Workspace` (slug from org name, user as owner)
@@ -70,8 +72,10 @@ NEXT_PUBLIC_BACKEND_URL=http://localhost:4000
 | Method | Path | Purpose |
 |--------|------|---------|
 | POST | `/api/workspaces` | Create another organization (authenticated) |
-| POST | `/api/auth/register` | New org (body: `name`, `organizationName`, `email`, `password`) or join via invite (add `inviteToken`, omit `organizationName`) |
+| POST | `/api/auth/register` | Join via invite (`inviteToken`, `email`, `password`). New org (`name`, `organizationName`, …) only with `ALLOW_SELF_REGISTRATION=true`, otherwise 403 |
 | POST | `/api/auth/login` | Login |
+| POST | `/api/auth/forgot-password` | Email a single-use reset link (`email`); same response whether or not the account exists |
+| POST | `/api/auth/reset-password` | Set a new password (`token`, `password`); signs the user out everywhere |
 | GET | `/api/auth/me` | Current user + all workspace memberships |
 | GET | `/api/user/profile?workspaceId=` | Dashboard/settings data for one workspace |
 | GET | `/api/user/invite/:token` | Validate invite (public) |
@@ -87,7 +91,7 @@ cd backend && npm run dev
 # Terminal 2 — frontend
 cd frontend && npm run dev
 
-# Register founder
+# Register founder (needs ALLOW_SELF_REGISTRATION=true on the API)
 curl -s -X POST http://localhost:4000/api/auth/register \
   -H "Content-Type: application/json" \
   -d '{"name":"Ada","organizationName":"Plaksha Admissions","email":"ada@example.com","password":"secure-pass"}'

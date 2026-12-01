@@ -152,3 +152,29 @@ export const me = async () => {
 	});
 };
 
+
+/** Always resolves with the same message, whether or not the account exists. */
+export const forgotPassword = async (email: string) => {
+	const response = await fetch(`${BACKEND_BASE_URL}/api/auth/forgot-password`, {
+		method: 'POST',
+		credentials: 'include',
+		headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+		body: JSON.stringify({ email }),
+	});
+	const raw = (await response.json().catch(() => ({}))) as ApiResponse<never>;
+	if (!response.ok || !raw.success) throw new Error(raw.message || 'Could not send reset link');
+	return raw.message || 'If an account exists for that email, a reset link has been sent.';
+};
+
+export const resetPassword = async (token: string, password: string) => {
+	const response = await fetch(`${BACKEND_BASE_URL}/api/auth/reset-password`, {
+		method: 'POST',
+		credentials: 'include',
+		headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+		body: JSON.stringify({ token, password }),
+	});
+	const raw = (await response.json().catch(() => ({}))) as ApiResponse<never>;
+	if (!response.ok || !raw.success) throw new Error(raw.message || 'Could not reset password');
+	clearSessionHint();
+	return raw.message || 'Your password has been reset.';
+};

@@ -27,6 +27,11 @@ function RegisterPageContent() {
   const [inviteWorkspaceName, setInviteWorkspaceName] = useState<string | null>(null);
   const [inviteInviter, setInviteInviter] = useState<string | null>(null);
 
+  // Sign-up is invitation-only: without an invite token there is nothing to do here.
+  useEffect(() => {
+    if (!inviteToken) router.replace("/");
+  }, [inviteToken, router]);
+
   useEffect(() => {
     if (!inviteToken) return;
     let isMounted = true;

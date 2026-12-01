@@ -131,8 +131,25 @@ model User {
   interviewSessions InterviewSession[]
   assignedCandidates Candidate[]      @relation("AssignedCandidates")
   apiKeysUpdated    WorkspaceApiKey[]
+  passwordResetTokens PasswordResetToken[]
 
   @@map("users")
+}
+
+// One-time password reset links. Only a SHA-256 hash of the token is stored,
+// so a database leak can't be used to reset anyone's password.
+model PasswordResetToken {
+  id          Int       @id @default(autoincrement())
+  userId      Int
+  tokenHash   String    @unique @db.Char(64)
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("password_reset_tokens")
 }
 
 model Candidate {

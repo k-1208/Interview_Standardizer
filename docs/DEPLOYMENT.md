@@ -179,7 +179,9 @@ Open `https://app.example.com`.
 
 ## 8. First login and setup
 
-**Plaksha default organisation (optional).** Instead of registering, seed the `Plaksha` workspace with its owner (`super_admin`) and first admin:
+Sign-up is **invitation-only**: `/register` only works from an invitation link, and `POST /api/auth/register` without an `inviteToken` returns 403. (Set `ALLOW_SELF_REGISTRATION=true` to re-enable open sign-up, where anyone can create an account and organisation.) So the first accounts come from the seed.
+
+**Plaksha default organisation.** `./run.sh` seeds the `Plaksha` workspace with its owner (`super_admin`) and first admin; to run the seed on its own:
 
 ```bash
 ./run.sh seed
@@ -189,7 +191,7 @@ Open `https://app.example.com`.
 
 It is idempotent and only adds missing records; existing passwords are kept unless you pass `--reset-passwords`. Override the initial passwords with `SEED_SUPER_ADMIN_PASSWORD` / `SEED_ADMIN_PASSWORD`, and have both users change them after first login.
 
-1. Go to `https://app.example.com/register` and create the founder account. This creates the organization's workspace with you as `super_admin`.
+1. Sign in as the seeded owner and change the password (**Forgot password?** on the sign-in page emails a reset link — SMTP must be configured).
    Passwords need 8+ characters with upper case, lower case, a number and a symbol.
 2. **Settings → API keys** (admins only): optionally save a workspace-specific Gemini / Recall.ai key. Saved keys are encrypted and shown masked; without one, the server keys from `.env.docker` are used.
 3. **Settings → Invite**: invite admins and reviewers. They receive an email link to `/invite/<token>`.

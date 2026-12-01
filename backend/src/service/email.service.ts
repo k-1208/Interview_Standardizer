@@ -1,7 +1,11 @@
 import nodemailer from 'nodemailer';
 import { prisma } from '../utils/prismaClient.js';
 import dotenv from 'dotenv';
-import { generateInterviewEmailTemplate, generateWorkspaceInviteEmailTemplate } from '../utils/email.js';
+import {
+	generateInterviewEmailTemplate,
+	generatePasswordResetEmailTemplate,
+	generateWorkspaceInviteEmailTemplate,
+} from '../utils/email.js';
 
 dotenv.config();
 
@@ -154,4 +158,26 @@ export const sendWorkspaceInvitationEmail = async (
 
 	const info = await transporter.sendMail(mailOptions);
 	console.log('Invitation email sent:', info.messageId);
+};
+
+export const sendPasswordResetEmail = async (
+	email: string,
+	name: string,
+	resetLink: string,
+	expiresInMinutes: number
+) => {
+	const { subject, htmlContent, textContent } = generatePasswordResetEmailTemplate({
+		name,
+		resetLink,
+		expiresInMinutes,
+	});
+
+	const from = process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER;
+	if (!from) {
+		throw createHttpError('Sender email is required', 400);
+	}
+
+	const info = await transporter.sendMail({ from, to: email, subject, text: textContent, html: htmlContent });
+	// No address or link in logs: the link is a credential until it is used.
+	console.log('Password reset email sent:', info.messageId);
 };
