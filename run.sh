@@ -96,6 +96,19 @@ prepare_env() {
     ((${#imported[@]})) && ok "Copied from $BACKEND_ENV: ${imported[*]}"
   fi
 
+  # S3 rejects requests sent to the wrong region; ask S3 where the bucket lives.
+  local bucket region current
+  bucket="$(get_env "$ENV_FILE" S3_BUCKET)"
+  if [[ -n $bucket ]] && command -v curl >/dev/null 2>&1; then
+    region="$(curl -sI --max-time 10 "https://$bucket.s3.amazonaws.com" \
+      | awk 'tolower($1) == "x-amz-bucket-region:" { gsub(/\r/, "", $2); print $2 }' || true)"
+    current="$(get_env "$ENV_FILE" AWS_REGION)"
+    if [[ -n $region && $region != "$current" ]]; then
+      set_env "$ENV_FILE" AWS_REGION "$region"
+      ok "Set AWS_REGION=$region (bucket $bucket lives there; was '${current:-unset}')"
+    fi
+  fi
+
   local missing=()
   for key in "${REQUIRED_KEYS[@]}"; do
     [[ -z "$(get_env "$ENV_FILE" "$key")" ]] && missing+=("$key")
