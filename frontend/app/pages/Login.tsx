@@ -87,9 +87,9 @@ const Login = () => {
                 <Label htmlFor="password" className="text-sm font-medium text-foreground">
                   Password
                 </Label>
-                <button type="button" className="text-xs text-primary hover:text-primary/80 transition-colors">
+                {/* <button type="button" className="text-xs text-primary hover:text-primary/80 transition-colors">
                   Forgot password?
-                </button>
+                </button> */}
               </div>
               <div className="relative">
                 <Input
@@ -122,14 +122,14 @@ const Login = () => {
                   Signing in…
                 </span>
               ) : (
-                <span className="flex items-center gap-2">
+                <span className="cursor-pointer flex items-center gap-2">
                   Sign in <ArrowRight className="w-4 h-4" />
                 </span>
               )}
             </Button>
           </form>
 
-          <p className="mt-8 text-center text-sm text-muted-foreground">
+          {/* <p className="mt-8 text-center text-sm text-muted-foreground">
             Don&apos;t have an account?{" "}
             <button
               type="button"
@@ -138,7 +138,7 @@ const Login = () => {
             >
               Request access
             </button>
-          </p>
+          </p> */}
         </div>
       </section>
     </main>
