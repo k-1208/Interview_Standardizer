@@ -47,6 +47,8 @@ const Login = () => {
             Upload candidate profiles, get AI-driven question sets, and ensure
             every interview is fair, consistent, and insightful.
           </p>
+          <p class="text-[10px] leading-tight text-white/65 mt-4">
+This website is hosted under a domain recognized by Plaksha University for departmental, research, faculty, student, and event-related digital initiatives. It is affiliated with Plaksha University but does not represent the university’s official position, views, or institutional stance. Plaksha University does not review, verify, or endorse the content published on this site prior to publication and accepts no liability for its accuracy, completeness, or currency. Responsibility for the content, maintenance, and compliance of this site rests entirely with its owner, in accordance with the Plaksha University Website Hosting Policy.</p>
         </div>
       </section>
 
