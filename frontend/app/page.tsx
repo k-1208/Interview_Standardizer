@@ -169,9 +169,9 @@ function LoginPageContent() {
                 <Label htmlFor="password" className="text-sm font-medium text-slate-700">
                   Password
                 </Label>
-                <button type="button" className="text-xs text-indigo-600 hover:text-indigo-700 font-medium transition-colors">
+                {/* <button type="button" className="text-xs text-indigo-600 hover:text-indigo-700 font-medium transition-colors">
                   Forgot password?
-                </button>
+                </button> */}
               </div>
               <div className="relative">
                 <Input
@@ -199,12 +199,12 @@ function LoginPageContent() {
               disabled={isLoading}
             >
               {isLoading ? (
-                <span className="flex items-center gap-2">
+                <span className="cursor-pointer flex items-center gap-2">
                   <span className="w-4 h-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
                   {inviteToken ? "Accepting invitation…" : "Signing in…"}
                 </span>
               ) : (
-                <span className="flex items-center gap-2">
+                <span className="cursor-pointer flex items-center gap-2">
                   {inviteToken ? "Accept invitation" : "Sign in"} <ArrowRight className="w-4 h-4" />
                 </span>
               )}
@@ -215,7 +215,7 @@ function LoginPageContent() {
             ) : null}
           </form>
 
-          <p className="mt-8 text-center text-sm text-slate-500">
+          {/* <p className="mt-8 text-center text-sm text-slate-500">
             Don&apos;t have an account?{" "}
             <button
               type="button"
@@ -224,7 +224,7 @@ function LoginPageContent() {
             >
               Request access
             </button>
-          </p>
+          </p> */}
         </div>
       </section>
     </main>
