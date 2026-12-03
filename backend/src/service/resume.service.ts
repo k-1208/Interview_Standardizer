@@ -374,6 +374,7 @@ export const saveParsedResume = async (
       resumeUrl: true,
       resumeKey: true,
       candidateId: true,
+      uploadedById: true,
     },
   });
 
@@ -393,7 +394,21 @@ export const saveParsedResume = async (
   const email = parsed.profile.email || `unknown+${fileId}@example.local`;
   const name = parsed.profile.name || `Applicant ${fileId}`;
 
-  console.log('[saveParsedResume] creating candidate', { fileId, workspaceId });
+  // Reviewers only see candidates assigned to them, so a reviewer's own upload is
+  // assigned to that reviewer. Admin uploads stay unassigned (admins see everything).
+  // Checked now, not at upload time, in case the role changed in between.
+  let assignedReviewerId: number | null = null;
+  if (resumeFile.uploadedById) {
+    const uploaderMembership = await prisma.workspaceMember.findFirst({
+      where: { userId: resumeFile.uploadedById, workspaceId },
+      select: { role: true },
+    });
+    if (uploaderMembership?.role === 'reviewer') {
+      assignedReviewerId = resumeFile.uploadedById;
+    }
+  }
+
+  console.log('[saveParsedResume] creating candidate', { fileId, workspaceId, assignedReviewerId });
 
   return await prisma.$transaction(async (tx) => {
     const candidate = await tx.candidate.create({
@@ -415,6 +430,7 @@ export const saveParsedResume = async (
         growthAreas: parsed.profile.growthAreas,
         skills: parsed.profile.skills,
         workspaceId,
+        assignedReviewerId,
       },
     });
 

@@ -19,7 +19,8 @@ export interface UploadedPdfResult {
 
 export const processUploadedPdf = async (
   files: Express.Multer.File[],
-  workspaceId: number
+  workspaceId: number,
+  uploadedById?: number
 ): Promise<UploadedPdfResult[]> => {
   if (!RESUME_BUCKET) {
     throw new Error('RESUME_BUCKET is not configured');
@@ -72,6 +73,7 @@ export const processUploadedPdf = async (
         resumeUrl,
         resumeKey: key,
         status: 'uploaded',
+        uploadedById: uploadedById ?? null,
       },
     });
 

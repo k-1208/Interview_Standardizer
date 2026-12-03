@@ -132,6 +132,7 @@ model User {
   assignedCandidates Candidate[]      @relation("AssignedCandidates")
   apiKeysUpdated    WorkspaceApiKey[]
   passwordResetTokens PasswordResetToken[]
+  uploadedResumeFiles ResumeFile[]       @relation("UploadedResumeFiles")
 
   @@map("users")
 }
@@ -224,12 +225,16 @@ model ResumeFile {
   resumeKey    String    @db.VarChar(300)
   status       ResumeFileStatus @default(uploaded)
   candidateId  Int?
+  // Who uploaded it; a reviewer's own uploads are assigned to them once parsed.
+  uploadedById Int?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
   candidate    Candidate? @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  uploadedBy   User?      @relation("UploadedResumeFiles", fields: [uploadedById], references: [id], onDelete: SetNull)
 
   @@index([candidateId])
+  @@index([uploadedById])
   @@map("resume_files")
 }
 

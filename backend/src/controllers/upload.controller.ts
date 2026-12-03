@@ -23,7 +23,7 @@ export const uploadPdf = async (req: Request, res: Response): Promise<void> => {
 
   try {
     await requireWorkspaceMembership(req.user.userId, workspaceId);
-    const result = await processUploadedPdf([req.file], workspaceId);
+    const result = await processUploadedPdf([req.file], workspaceId, req.user.userId);
     res.status(201).json({ success: true, data: result });
   } catch (err) {
     sendError(res, err, 'upload/uploadPdf', 'Failed to process uploaded file');
