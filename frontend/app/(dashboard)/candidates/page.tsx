@@ -97,7 +97,7 @@ export default function CandidateDatabasePage() {
             setUserRole(data.userRole);
           }
         } else {
-          console.error("[candidates] failed to load candidates", candidateResult.reason);
+          console.error("[candidates] failed to load applicants", candidateResult.reason);
           setCandidates([]);
         }
 
@@ -301,10 +301,10 @@ export default function CandidateDatabasePage() {
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-6">
         <div>
           <p className="text-xs font-medium text-muted-foreground">Admissions</p>
-          <h1 className="text-[28px] leading-tight font-semibold tracking-tight text-foreground mt-1">Candidates</h1>
+          <h1 className="text-[28px] leading-tight font-semibold tracking-tight text-foreground mt-1">Applicants</h1>
           <p className="text-sm text-muted-foreground mt-1.5">
             {userRole === "reviewer"
-              ? "Review and evaluate your assigned candidate profiles."
+              ? "Review and evaluate your assigned applicant profiles."
               : "Manage applications, review progress, and evaluator assignments."}
           </p>
         </div>
@@ -313,7 +313,7 @@ export default function CandidateDatabasePage() {
             className="h-10 px-4 rounded-full font-medium shrink-0 self-start bg-foreground text-background hover:bg-foreground/90"
             onClick={() => router.push("/upload")}
           >
-            <Plus className="w-4 h-4" /> Add candidate
+            <Plus className="w-4 h-4" /> Add applicant
           </Button>
         ) : null}
       </div>
@@ -379,7 +379,7 @@ export default function CandidateDatabasePage() {
         <div className="px-4 pb-3 flex items-center justify-between gap-3 text-xs text-muted-foreground">
           <p>
             <span className="font-semibold text-foreground">{filtered.length}</span>
-            {` candidate${filtered.length === 1 ? "" : "s"} in this view`}
+            {` applicant${filtered.length === 1 ? "" : "s"} in this view`}
           </p>
           <p>{formatUpdatedSummary(latestUpdatedAt)}</p>
         </div>
@@ -387,7 +387,7 @@ export default function CandidateDatabasePage() {
         <DataTable>
           <thead>
             <tr>
-              <DataTh className="w-[34%]">Candidate</DataTh>
+              <DataTh className="w-[34%]">Applicant</DataTh>
               <DataTh className="w-[12%]">Score</DataTh>
               <DataTh className="w-[18%]">Status</DataTh>
               <DataTh className="w-[24%]">Evaluator</DataTh>
@@ -411,13 +411,13 @@ export default function CandidateDatabasePage() {
                   {userRole === "reviewer" && candidates.length > 0 ? (
                     <div className="space-y-2">
                       <UserCheck className="w-8 h-8 text-muted-foreground/40 mx-auto" />
-                      <p className="text-sm font-medium text-foreground">No assigned candidates</p>
+                      <p className="text-sm font-medium text-foreground">No assigned applicants</p>
                       <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                        You currently have no candidate evaluations assigned to you.
+                        You currently have no applicant evaluations assigned to you.
                       </p>
                     </div>
                   ) : (
-                    "No candidates match the current filters."
+                    "No applicants match the current filters."
                   )}
                 </td>
               </tr>

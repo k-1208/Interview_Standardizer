@@ -103,7 +103,7 @@ export default function CandidateProfilePage() {
       setShowDeleteModal(false);
       router.push("/candidates");
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : "Failed to delete candidate");
+      setDeleteError(err instanceof Error ? err.message : "Failed to delete applicant");
     } finally {
       setIsDeleting(false);
     }
@@ -119,7 +119,7 @@ export default function CandidateProfilePage() {
         const data = await getCandidateById(Number(id), selectedWorkspaceId);
         setCandidateData(data.candidate);
       } catch (fetchError) {
-        const message = fetchError instanceof Error ? fetchError.message : "Failed to load candidate";
+        const message = fetchError instanceof Error ? fetchError.message : "Failed to load applicant";
         setError(message);
       } finally {
         setLoading(false);
@@ -166,9 +166,9 @@ export default function CandidateProfilePage() {
     return (
       <div className="space-y-4 fade-in">
         <Button variant="ghost" size="sm" onClick={() => router.push("/candidates")} className="gap-1.5 text-muted-foreground">
-          <ArrowLeft className="w-4 h-4" /> Back to candidates
+          <ArrowLeft className="w-4 h-4" /> Back to applicants
         </Button>
-        <DataPanel className="p-6 text-sm text-muted-foreground">{error || "Candidate not found"}</DataPanel>
+        <DataPanel className="p-6 text-sm text-muted-foreground">{error || "Applicant not found"}</DataPanel>
       </div>
     );
   }
@@ -187,7 +187,7 @@ export default function CandidateProfilePage() {
   return (
     <div className="space-y-5 fade-in">
       <Button variant="ghost" size="sm" onClick={() => router.push("/candidates")} className="gap-1.5 text-muted-foreground -ml-2">
-        <ArrowLeft className="w-4 h-4" /> Back to candidates
+        <ArrowLeft className="w-4 h-4" /> Back to applicants
       </Button>
 
       <DataPanel>
@@ -458,9 +458,9 @@ export default function CandidateProfilePage() {
       {showDeleteModal ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-2xl bg-card border border-border p-6 shadow-lg">
-            <h3 className="text-base font-semibold text-foreground">Delete candidate?</h3>
+            <h3 className="text-base font-semibold text-foreground">Delete applicant?</h3>
             <p className="mt-2 text-sm text-muted-foreground">
-              {candidate.name} will be removed from the candidate list, dashboard and reviewer queues.
+              {candidate.name} will be removed from the applicant list, dashboard and reviewer queues.
             </p>
             {deleteError ? (
               <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400">

@@ -44,7 +44,7 @@ const Login = () => {
             Hire with confidence.
           </h2>
           <p className="text-primary-foreground/70 text-lg leading-relaxed">
-            Upload candidate profiles, get AI-driven question sets, and ensure
+            Upload applicant profiles, get AI-driven question sets, and ensure
             every interview is fair, consistent, and insightful.
           </p>
           <p className="text-[10px] leading-tight text-white/65 mt-4">

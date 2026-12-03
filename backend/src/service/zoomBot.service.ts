@@ -85,7 +85,7 @@ export const createMeetingBot = async (input: CreateMeetingBotInput) => {
 			select: { id: true },
 		});
 		if (!candidate) {
-			throw new HttpError(404, 'Candidate not found in this workspace');
+			throw new HttpError(404, 'Applicant not found in this workspace');
 		}
 	}
 
@@ -253,7 +253,7 @@ export const retrieveBot = async (payload: RecallWebhookPayload): Promise<Recall
 	console.log('Associated candidate:', candidate?.id ?? null);
 
 	if (!candidate) {
-		return { handled: false, message: 'Candidate not found for bot id' };
+		return { handled: false, message: 'Applicant not found for bot id' };
 	}
 
 	// The bot was created with this workspace's Recall key, so read it back with the same key.

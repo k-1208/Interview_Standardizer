@@ -23,7 +23,7 @@ interface DashboardSidebarProps {
 
 const workspaceItems = [
   { icon: LayoutDashboard, label: "Overview", path: "/dashboard" },
-  { icon: Users, label: "Candidates", path: "/candidates" },
+  { icon: Users, label: "Applicants", path: "/candidates" },
   { icon: MessageSquare, label: "Interviews", path: "/interviews" },
   { icon: Upload, label: "Upload", path: "/upload" },
   { icon: FileDown, label: "Exports", path: "/export" },

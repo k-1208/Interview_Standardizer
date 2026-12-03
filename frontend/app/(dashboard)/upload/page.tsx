@@ -13,7 +13,7 @@ type UploadState = "idle" | "file_selected" | "parsing" | "complete";
 const parsingSteps = [
   "Parsing academic records…",
   "Extracting essays and activities…",
-  "Structuring candidate profile…",
+  "Structuring applicant profile…",
 ];
 
 export default function UploadPage() {

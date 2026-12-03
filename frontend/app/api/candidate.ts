@@ -45,7 +45,7 @@ export const getCandidates = async (workspaceId: number) => {
 	const raw = (await response.json().catch(() => ({}))) as ApiResponse<CandidateListResponse>;
 
 	if (!response.ok || !raw.success || !raw.data) {
-		throw new Error(raw.message || 'Failed to load candidates');
+		throw new Error(raw.message || 'Failed to load applicants');
 	}
 
 	return raw.data;
@@ -196,7 +196,7 @@ export const getCandidateById = async (candidateId: number, workspaceId: number)
 	const raw = (await response.json().catch(() => ({}))) as ApiResponse<CandidateDetailResponse>;
 
 	if (!response.ok || !raw.success || !raw.data) {
-		throw new Error(raw.message || 'Failed to load candidate');
+		throw new Error(raw.message || 'Failed to load applicant');
 	}
 
 	return raw.data;
@@ -265,7 +265,7 @@ export const deleteCandidate = async (candidateId: number, workspaceId: number) 
 	const raw = (await response.json().catch(() => ({}))) as ApiResponse<{ id: number; deleted: boolean }>;
 
 	if (!response.ok || !raw.success) {
-		throw new Error(raw.message || 'Failed to delete candidate');
+		throw new Error(raw.message || 'Failed to delete applicant');
 	}
 
 	return raw.data;

@@ -59,7 +59,7 @@ const RecentCandidatesTable = ({
       <DataTable>
         <thead>
           <tr>
-            <DataTh className="w-[38%]">Candidate</DataTh>
+            <DataTh className="w-[38%]">Applicant</DataTh>
             <DataTh className="w-[12%]">Score</DataTh>
             <DataTh className="w-[20%]">Status</DataTh>
             <DataTh className="w-[16%]">Last updated</DataTh>
@@ -80,7 +80,7 @@ const RecentCandidatesTable = ({
           ) : candidates.length === 0 ? (
             <tr>
               <td colSpan={5} className="py-16 text-center text-sm text-muted-foreground">
-                No recent candidates yet.
+                No recent applicants yet.
               </td>
             </tr>
           ) : (

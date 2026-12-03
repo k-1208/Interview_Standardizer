@@ -93,7 +93,7 @@ const CandidateDatabasePage = () => {
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="font-semibold">Candidate Name</TableHead>
+              <TableHead className="font-semibold">Applicant Name</TableHead>
               <TableHead className="font-semibold">Education Board</TableHead>
               <TableHead className="font-semibold">Grade 10 %</TableHead>
               <TableHead className="font-semibold">Grade 12 %</TableHead>
@@ -124,7 +124,7 @@ const CandidateDatabasePage = () => {
             {filtered.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                  No candidates match your filters.
+                  No applicants match your filters.
                 </TableCell>
               </TableRow>
             )}

@@ -37,7 +37,7 @@ const KpiCards = ({ kpisData, isLoading = false }: KpiCardsProps) => {
   const kpis = kpisData?.dashboard?.kpis;
   const cards: KpiCardProps[] = [
     {
-      title: "Total candidates",
+      title: "Total applicants",
       value: kpis?.totalCandidates ?? 0,
       icon: Users,
       caption: "Across all active applications",
@@ -58,7 +58,7 @@ const KpiCards = ({ kpisData, isLoading = false }: KpiCardsProps) => {
       title: "Pending invitations",
       value: kpis?.pendingInvitations ?? 0,
       icon: Clock,
-      caption: "Awaiting candidate response",
+      caption: "Awaiting applicant response",
     },
   ];
 

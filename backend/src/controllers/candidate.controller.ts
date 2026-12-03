@@ -18,7 +18,7 @@ export async function getCandidateById(req: Request, res: Response): Promise<voi
 	const workspaceId = Number(req.query.workspaceId);
 
 	if (!Number.isFinite(candidateId) || candidateId <= 0) {
-		res.status(400).json({ success: false, message: 'Valid candidate id is required' });
+		res.status(400).json({ success: false, message: 'Valid applicant id is required' });
 		return;
 	}
 
@@ -36,7 +36,7 @@ export async function getCandidateById(req: Request, res: Response): Promise<voi
 
 		res.status(200).json({ success: true, data });
 	} catch (error) {
-		sendError(res, error, 'candidate/getCandidateById', 'Failed to load candidate');
+		sendError(res, error, 'candidate/getCandidateById', 'Failed to load applicant');
 	}
 }
 
@@ -61,7 +61,7 @@ export async function listCandidates(req: Request, res: Response): Promise<void>
 
 		res.status(200).json({ success: true, data });
 	} catch (error) {
-		sendError(res, error, 'candidate/listCandidates', 'Failed to load candidates');
+		sendError(res, error, 'candidate/listCandidates', 'Failed to load applicants');
 	}
 }
 
@@ -75,7 +75,7 @@ export async function getCandidateTranscript(req: Request, res: Response): Promi
 	const workspaceId = Number(req.query.workspaceId);
 
 	if (!Number.isFinite(candidateId) || candidateId <= 0) {
-		res.status(400).json({ success: false, message: 'Valid candidate id is required' });
+		res.status(400).json({ success: false, message: 'Valid applicant id is required' });
 		return;
 	}
 
@@ -107,7 +107,7 @@ export async function assignReviewer(req: Request, res: Response): Promise<void>
 	const { workspaceId, reviewerId } = req.body || {};
 
 	if (!Number.isFinite(candidateId) || candidateId <= 0) {
-		res.status(400).json({ success: false, message: 'Valid candidate id is required' });
+		res.status(400).json({ success: false, message: 'Valid applicant id is required' });
 		return;
 	}
 
@@ -140,7 +140,7 @@ export async function deleteCandidate(req: Request, res: Response): Promise<void
 	const workspaceId = Number(req.query.workspaceId ?? req.body?.workspaceId);
 
 	if (!Number.isFinite(candidateId) || candidateId <= 0) {
-		res.status(400).json({ success: false, message: 'Valid candidate id is required' });
+		res.status(400).json({ success: false, message: 'Valid applicant id is required' });
 		return;
 	}
 
@@ -158,6 +158,6 @@ export async function deleteCandidate(req: Request, res: Response): Promise<void
 
 		res.status(200).json({ success: true, data });
 	} catch (error) {
-		sendError(res, error, 'candidate/deleteCandidate', 'Failed to delete candidate');
+		sendError(res, error, 'candidate/deleteCandidate', 'Failed to delete applicant');
 	}
 }

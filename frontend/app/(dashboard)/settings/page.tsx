@@ -600,7 +600,7 @@ export default function SettingsPage() {
                     <div className="mt-1.5">{getRoleBadge(profileMember.role)}</div>
                   </div>
                   <div className="rounded-lg border border-border bg-background p-3">
-                    <p className="text-muted-foreground">Assigned candidates</p>
+                    <p className="text-muted-foreground">Assigned applicants</p>
                     <p className="mt-1.5 text-sm font-medium text-foreground">
                       {profileMember.assignedCandidateCount ?? 0}
                     </p>
@@ -636,8 +636,8 @@ export default function SettingsPage() {
               value={nextRole}
               onChange={(e) => setNextRole(e.target.value as WorkspaceMemberRole)}
             >
-              <option value="reviewer">Reviewer (Evaluates assigned candidates)</option>
-              <option value="admin">Admin (Manages candidates & invites team)</option>
+              <option value="reviewer">Reviewer (Evaluates assigned applicants)</option>
+              <option value="admin">Admin (Manages applicants & invites team)</option>
             </select>
             <div className="pt-2 flex items-center justify-end space-x-2">
               <button
@@ -672,7 +672,7 @@ export default function SettingsPage() {
             </div>
             <p className="text-sm text-muted-foreground">
               Remove <span className="text-foreground font-medium">{removeTarget.name}</span> from this workspace?
-              Assigned candidates will be unassigned.
+              Assigned applicants will be unassigned.
             </p>
             <div className="pt-2 flex items-center justify-end space-x-2">
               <button
@@ -725,8 +725,8 @@ export default function SettingsPage() {
                   value={inviteRole}
                   onChange={(e) => setInviteRole(e.target.value)}
                 >
-                  <option value="reviewer">Reviewer (Evaluates assigned candidates)</option>
-                  <option value="admin">Admin (Manages candidates & invites team)</option>
+                  <option value="reviewer">Reviewer (Evaluates assigned applicants)</option>
+                  <option value="admin">Admin (Manages applicants & invites team)</option>
                 </select>
               </div>
             </div>

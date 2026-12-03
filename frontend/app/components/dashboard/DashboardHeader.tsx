@@ -32,7 +32,7 @@ interface DashboardHeaderProps {
 
 const pageTitles: Record<string, string> = {
   "/dashboard": "Admissions Dashboard",
-  "/candidates": "Candidate Database",
+  "/candidates": "Applicant Database",
   "/upload": "Upload Student Application",
   "/review": "Review Extracted Information",
   "/export": "Export Interview Pack",

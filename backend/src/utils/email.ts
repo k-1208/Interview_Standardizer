@@ -21,7 +21,7 @@ const escapeHtml = (value: string) =>
 		.replace(/'/g, '&#039;');
 
 export const generateInterviewEmailTemplate = (data: InterviewEmailTemplateData) => {
-	const candidateName = (data.candidateName || 'Candidate').trim();
+	const candidateName = (data.candidateName || 'Applicant').trim();
 	const jobTitle = (data.jobTitle || 'the role').trim();
 	const campaignName = (data.campaignName || 'Interview Campaign').trim();
 	const interviewLink = (data.interviewLink || '').trim();
@@ -338,7 +338,7 @@ interface CandidateAssignedTemplateData {
 }
 
 export const generateInterviewCompletedNotificationTemplate = (data: InterviewCompletedTemplateData) => {
-	const candidateName = (data.candidateName || 'Candidate').trim();
+	const candidateName = (data.candidateName || 'Applicant').trim();
 	const workspaceName = (data.workspaceName || 'Workspace').trim();
 	const summarySnippet = (data.summarySnippet || 'Interview transcript analysis complete. Log in to review full details.').trim();
 	const portalUrl = (data.portalUrl || '').trim();
@@ -384,7 +384,7 @@ export const generateInterviewCompletedNotificationTemplate = (data: InterviewCo
 				</div>
 
 				<div class="button-wrap">
-					<a class="button" href="${safePortalUrl}" target="_blank" rel="noopener noreferrer">View Full Candidate Profile</a>
+					<a class="button" href="${safePortalUrl}" target="_blank" rel="noopener noreferrer">View Full Applicant Profile</a>
 				</div>
 			</div>
 			<div class="footer">
@@ -395,14 +395,14 @@ export const generateInterviewCompletedNotificationTemplate = (data: InterviewCo
 </html>
 `;
 
-	const textContent = `Interview Analysis Ready: ${candidateName} (${workspaceName})\n\nAI Summary:\n${summarySnippet}\n\nReview candidate profile:\n${portalUrl}`;
+	const textContent = `Interview Analysis Ready: ${candidateName} (${workspaceName})\n\nAI Summary:\n${summarySnippet}\n\nReview applicant profile:\n${portalUrl}`;
 
 	return { subject, htmlContent, textContent };
 };
 
 export const generateCandidateAssignedTemplate = (data: CandidateAssignedTemplateData) => {
 	const reviewerName = (data.reviewerName || 'Reviewer').trim();
-	const candidateName = (data.candidateName || 'Candidate').trim();
+	const candidateName = (data.candidateName || 'Applicant').trim();
 	const workspaceName = (data.workspaceName || 'Workspace').trim();
 	const portalUrl = (data.portalUrl || '').trim();
 
@@ -411,7 +411,7 @@ export const generateCandidateAssignedTemplate = (data: CandidateAssignedTemplat
 	const safeWorkspaceName = escapeHtml(workspaceName);
 	const safePortalUrl = escapeHtml(portalUrl);
 
-	const subject = `[Candidate Assigned] ${candidateName} — ${workspaceName}`;
+	const subject = `[Applicant Assigned] ${candidateName} — ${workspaceName}`;
 
 	const htmlContent = `
 <!DOCTYPE html>
@@ -434,14 +434,14 @@ export const generateCandidateAssignedTemplate = (data: CandidateAssignedTemplat
 	<body>
 		<div class="container">
 			<div class="header">
-				<h1>New Candidate Assignment</h1>
+				<h1>New Applicant Assignment</h1>
 			</div>
 			<div class="content">
 				<p>Hello <strong>${safeReviewerName}</strong>,</p>
-				<p>You have been assigned as the primary reviewer for candidate <strong>${safeCandidateName}</strong> in <strong>${safeWorkspaceName}</strong>.</p>
+				<p>You have been assigned as the primary reviewer for applicant <strong>${safeCandidateName}</strong> in <strong>${safeWorkspaceName}</strong>.</p>
 				
 				<div class="button-wrap">
-					<a class="button" href="${safePortalUrl}" target="_blank" rel="noopener noreferrer">Review Candidate Profile</a>
+					<a class="button" href="${safePortalUrl}" target="_blank" rel="noopener noreferrer">Review Applicant Profile</a>
 				</div>
 			</div>
 			<div class="footer">
@@ -452,7 +452,7 @@ export const generateCandidateAssignedTemplate = (data: CandidateAssignedTemplat
 </html>
 `;
 
-	const textContent = `Hello ${reviewerName},\n\nYou have been assigned candidate ${candidateName} in ${workspaceName}.\n\nReview profile: ${portalUrl}`;
+	const textContent = `Hello ${reviewerName},\n\nYou have been assigned applicant ${candidateName} in ${workspaceName}.\n\nReview profile: ${portalUrl}`;
 
 	return { subject, htmlContent, textContent };
 };

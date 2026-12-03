@@ -8,7 +8,7 @@ const InterviewsPage = () => (
       </div>
       <h2 className="text-lg font-semibold text-foreground mb-2">No Interviews Scheduled</h2>
       <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-        Generate interview questions from a candidate profile to see scheduled interviews here.
+        Generate interview questions from an applicant profile to see scheduled interviews here.
       </p>
     </div>
   </div>

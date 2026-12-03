@@ -175,7 +175,7 @@ export async function getCandidateDetail({ userId, workspaceId, candidateId }: G
 	});
 
 	if (!candidate) {
-		throw new HttpError(404, 'Candidate not found in this workspace');
+		throw new HttpError(404, 'Applicant not found in this workspace');
 	}
 
 	return {
@@ -229,7 +229,7 @@ export async function getCandidateTranscriptAnalysis({
 	});
 
 	if (!candidate) {
-		throw new HttpError(404, 'Candidate not found in this workspace');
+		throw new HttpError(404, 'Applicant not found in this workspace');
 	}
 
 	const analysis = await prisma.transcriptAnalysis.findFirst({
@@ -360,7 +360,7 @@ export async function assignCandidateReviewer({
 	});
 
 	if (!membership || !['super_admin', 'admin'].includes(membership.role)) {
-		throw new HttpError(403, 'Only super_admin and admin users can assign candidate reviewers');
+		throw new HttpError(403, 'Only super_admin and admin users can assign applicant reviewers');
 	}
 
 	const candidate = await prisma.candidate.findFirst({
@@ -369,7 +369,7 @@ export async function assignCandidateReviewer({
 	});
 
 	if (!candidate) {
-		throw new HttpError(404, 'Candidate not found in this workspace');
+		throw new HttpError(404, 'Applicant not found in this workspace');
 	}
 
 	const reviewerMembership = await prisma.workspaceMember.findFirst({
@@ -422,7 +422,7 @@ export async function softDeleteCandidate({ userId, workspaceId, candidateId }: 
 	});
 
 	if (!membership || !['super_admin', 'admin'].includes(membership.role)) {
-		throw new HttpError(403, 'Only super_admin and admin users can delete candidates');
+		throw new HttpError(403, 'Only super_admin and admin users can delete applicants');
 	}
 
 	const result = await prisma.candidate.updateMany({
@@ -435,7 +435,7 @@ export async function softDeleteCandidate({ userId, workspaceId, candidateId }: 
 	});
 
 	if (result.count === 0) {
-		throw new HttpError(404, 'Candidate not found in this workspace');
+		throw new HttpError(404, 'Applicant not found in this workspace');
 	}
 
 	return { id: candidateId, deleted: true };

@@ -44,7 +44,7 @@ export default function ParsedDataReview() {
   };
 
   const handleSave = () => {
-    toast({ title: "Saved", description: "Candidate profile has been saved." });
+    toast({ title: "Saved", description: "Applicant profile has been saved." });
     router.push("/candidates");
   };
 

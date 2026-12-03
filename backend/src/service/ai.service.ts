@@ -230,7 +230,7 @@ export const generateInterviewQuestions = async (input: GenerateInterviewQuestio
     });
 
     if (!candidate) {
-      throw new HttpError(404, 'Candidate not found');
+      throw new HttpError(404, 'Applicant not found');
     }
 
     candidateName = candidate.name;
