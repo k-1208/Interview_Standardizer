@@ -157,7 +157,7 @@ This website is hosted under a domain recognized by Plaksha University for depar
 
           <header className="mb-8">
             <h2 className="text-3xl font-bold text-slate-900">
-              {inviteWorkspaceName ? "Accept invitation" : "Request access"}
+              {inviteWorkspaceName ? "Accept invitation" : "Create your account"}
             </h2>
             <p className="text-slate-500 mt-1">
               {inviteWorkspaceName
