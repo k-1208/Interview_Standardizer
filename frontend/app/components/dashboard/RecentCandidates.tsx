@@ -4,19 +4,20 @@ import { useRouter } from "next/navigation";
 import type { KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
-import { StatusLabel, ScoreValue } from "@/components/ui/status-label";
+import { ApplicationStatusLabel, StatusLabel, ScoreValue } from "@/components/ui/status-label";
+import type { ApplicationStatus } from "@/api/candidate";
 import { DataPanel, DataTable, DataTd, DataTh } from "@/components/ui/data-panel";
-import { candidateMeta, formatRelativeTime, parseScore } from "@/lib/display";
+import { formatRelativeTime, parseScore } from "@/lib/display";
 
 interface RecentCandidate {
   id: string | number;
   name: string;
-  board?: string;
-  degree?: string | null;
+  applicationNumber: string | null;
   grade10?: string;
   grade12?: string;
   gpa?: string | null;
   status: string;
+  applicationStatus: ApplicationStatus | null;
   dateAdded?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -59,11 +60,12 @@ const RecentCandidatesTable = ({
       <DataTable>
         <thead>
           <tr>
-            <DataTh className="w-[38%]">Applicant</DataTh>
-            <DataTh className="w-[12%]">Score</DataTh>
-            <DataTh className="w-[20%]">Status</DataTh>
-            <DataTh className="w-[16%]">Last updated</DataTh>
-            <DataTh className="w-[14%]" align="right">
+            <DataTh className="w-[30%]">Applicant</DataTh>
+            <DataTh className="w-[10%]">Academic score</DataTh>
+            <DataTh className="w-[18%]">Review status</DataTh>
+            <DataTh className="w-[18%]">Application status</DataTh>
+            <DataTh className="w-[14%]">Last updated</DataTh>
+            <DataTh className="w-[10%]" align="right">
               Action
             </DataTh>
           </tr>
@@ -72,21 +74,20 @@ const RecentCandidatesTable = ({
           {isLoading ? (
             [0, 1, 2].map((row) => (
               <tr key={row}>
-                <DataTd colSpan={5}>
+                <DataTd colSpan={6}>
                   <div className="h-10 rounded-lg bg-muted animate-pulse" />
                 </DataTd>
               </tr>
             ))
           ) : candidates.length === 0 ? (
             <tr>
-              <td colSpan={5} className="py-16 text-center text-sm text-muted-foreground">
+              <td colSpan={6} className="py-16 text-center text-sm text-muted-foreground">
                 No recent applicants yet.
               </td>
             </tr>
           ) : (
             candidates.map((candidate) => {
               const score = parseScore(candidate.grade12) ?? parseScore(candidate.gpa);
-              const meta = candidateMeta(candidate.degree, candidate.board);
 
               return (
                 <tr
@@ -102,7 +103,7 @@ const RecentCandidatesTable = ({
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-foreground truncate">{candidate.name}</p>
                         <p className="text-xs text-muted-foreground mt-0.5 truncate">
-                          {meta || "Degree not specified"}
+                          {candidate.applicationNumber ? `Application ID: ${candidate.applicationNumber}` : "Application ID unavailable"}
                         </p>
                       </div>
                     </div>
@@ -112,6 +113,9 @@ const RecentCandidatesTable = ({
                   </DataTd>
                   <DataTd>
                     <StatusLabel status={candidate.status} />
+                  </DataTd>
+                  <DataTd>
+                    <ApplicationStatusLabel status={candidate.applicationStatus} />
                   </DataTd>
                   <DataTd>
                     <span className="text-sm text-muted-foreground">

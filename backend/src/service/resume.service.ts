@@ -5,153 +5,8 @@ import { RESUME_BUCKET, s3 } from '../config/aws.js';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { PDFParse } from 'pdf-parse';
 import { prisma } from '../utils/prismaClient.js';
-import { serializeAiSummary } from '../utils/aiSummary.js';
 import type { Confidence } from '../../generated/prisma/enums.js';
-import type { Prisma } from '../../generated/prisma/client.js';
-
-type ParsedResume = {
-  profile: {
-    name: string;
-    email: string;
-    board: string;
-    grade10: string;
-    grade12: string;
-    gpa: string;
-    degree: string;
-    summary: string;
-    aiSummary?: {
-      summary: string;
-      keyInsights: string[];
-      growthAreas: string[];
-    };
-    activities: string[];
-    achievements: string[];
-    strengths: string[];
-    growthAreas: string[];
-    skills: string[];
-    academicRecords: AcademicRecord[];
-    competitiveExams: CompetitiveExam[];
-  };
-  essays: Array<{ title: string; content: string }>;
-  parsedFields: Array<{ field: string; value: string; confidence: Confidence; source: string }>;
-};
-
-type EnrichedParsedField = {
-  field: string;
-  value: string;
-  confidence: Confidence;
-  source: string;
-  payload: Prisma.InputJsonValue;
-};
-
-type AcademicRecord = {
-  standard: string;
-  schoolName: string;
-  board: string;
-  yearOfPassing: string;
-  markingScheme: string;
-  obtainedPercentageOrCgpa: string;
-  subjects: Array<{
-    subject: string;
-    maximumMarksOrGrade: string;
-    obtainedMarksOrGrade: string;
-  }>;
-};
-
-type CompetitiveExam = {
-  examName: string;
-  status: string | null;
-  testDate: string | null;
-  rollNumber: string | null;
-  sectionScores: Array<{
-    section: string;
-    score: string;
-  }>;
-  totalScore: string | null;
-  rankOrPercentile: string | null;
-  result: string | null;
-};
-
-const buildSummary = (parts: Array<string | null>) => parts.filter(Boolean).join(' | ');
-
-const buildAcademicRecordFieldRows = (records: AcademicRecord[]): EnrichedParsedField[] =>
-  records.flatMap((record) => {
-    const subjectRows: EnrichedParsedField[] = record.subjects.map((subject) => ({
-      field: `${record.standard || 'Academic'} - ${subject.subject || 'Subject'}`,
-      value: buildSummary([
-        subject.maximumMarksOrGrade ? `Max: ${subject.maximumMarksOrGrade}` : null,
-        subject.obtainedMarksOrGrade ? `Obtained: ${subject.obtainedMarksOrGrade}` : null,
-      ]),
-      confidence: 'low',
-      source: 'academicRecords.subjects',
-      payload: {
-        standard: record.standard,
-        schoolName: record.schoolName,
-        board: record.board,
-        yearOfPassing: record.yearOfPassing,
-        markingScheme: record.markingScheme,
-        obtainedPercentageOrCgpa: record.obtainedPercentageOrCgpa,
-        subject,
-      },
-    }));
-
-    return [
-      {
-        field: record.standard || 'Academic Record',
-        value: buildSummary([
-          record.standard ? `Standard: ${record.standard}` : null,
-          record.schoolName ? `School: ${record.schoolName}` : null,
-          record.board ? `Board: ${record.board}` : null,
-          record.yearOfPassing ? `Year: ${record.yearOfPassing}` : null,
-          record.markingScheme ? `Marking Scheme: ${record.markingScheme}` : null,
-          record.obtainedPercentageOrCgpa ? `Obtained: ${record.obtainedPercentageOrCgpa}` : null,
-        ]),
-        confidence: 'low',
-        source: 'academicRecords',
-        payload: record,
-      },
-      ...subjectRows,
-    ];
-  });
-
-const buildCompetitiveExamFieldRows = (exams: CompetitiveExam[]): EnrichedParsedField[] =>
-  exams.flatMap((exam) => {
-    const sectionRows: EnrichedParsedField[] = exam.sectionScores.map((section) => ({
-      field: `${exam.examName || 'Competitive Exam'} - ${section.section || 'Section'}`,
-      value: section.score ? `Score: ${section.score}` : '',
-      confidence: 'low',
-      source: 'competitiveExams.sectionScores',
-      payload: {
-        examName: exam.examName,
-        status: exam.status,
-        testDate: exam.testDate,
-        rollNumber: exam.rollNumber,
-        totalScore: exam.totalScore,
-        rankOrPercentile: exam.rankOrPercentile,
-        result: exam.result,
-        section,
-      },
-    }));
-
-    return [
-      {
-        field: exam.examName || 'Competitive Exam',
-        value: buildSummary([
-          exam.examName ? `Exam: ${exam.examName}` : null,
-          exam.status ? `Status: ${exam.status}` : null,
-          exam.testDate ? `Test Date: ${exam.testDate}` : null,
-          exam.rollNumber ? `Roll Number: ${exam.rollNumber}` : null,
-          exam.totalScore ? `Total Score: ${exam.totalScore}` : null,
-          exam.rankOrPercentile ? `Rank/Percentile: ${exam.rankOrPercentile}` : null,
-          exam.result ? `Result: ${exam.result}` : null,
-        ]),
-        confidence: 'low',
-        source: 'competitiveExams',
-        payload: exam,
-      },
-      ...sectionRows,
-    ];
-  });
+import { buildParsedCandidateData, type ParsedResume } from '../utils/parsedCandidate.js';
 
 const streamToBuffer = async (stream: NodeJS.ReadableStream) => {
   const chunks: Buffer[] = [];
@@ -260,9 +115,6 @@ export const parseResume = async (pdfText: string, workspaceId: number): Promise
     result: safeString((exam as Record<string, unknown>)?.result) || null,
   }));
 
-  const academicRecordFields = buildAcademicRecordFieldRows(academicRecords);
-  const competitiveExamFields = buildCompetitiveExamFieldRows(competitiveExams);
-
   const result = {
     profile: {
       name: safeString(profile.name),
@@ -296,10 +148,10 @@ export const parseResume = async (pdfText: string, workspaceId: number): Promise
 };
 
 function postProcess(parsed: ParsedResume): ParsedResume {
-  const records: AcademicRecord[] = parsed.profile.academicRecords ?? [];
+  const records = parsed.profile.academicRecords ?? [];
 
-  const rec10 = records.find((r: AcademicRecord) => r.standard === '10th');
-  const rec12 = records.find((r: AcademicRecord) => r.standard === '12th');
+  const rec10 = records.find((record) => record.standard === '10th');
+  const rec12 = records.find((record) => record.standard === '12th');
 
   // Always overwrite — never trust LLM for these two fields
   parsed.profile.grade10 = rec10?.obtainedPercentageOrCgpa ?? '';
@@ -314,21 +166,6 @@ function postProcess(parsed: ParsedResume): ParsedResume {
 
   return parsed;
 }
-
-const buildEnrichedParsedFields = (parsed: ParsedResume): EnrichedParsedField[] => {
-  const parsedFieldRows: EnrichedParsedField[] = parsed.parsedFields.map((field: { field: string; value: string; confidence: Confidence; source: string }) => ({
-    field: field.field,
-    value: field.value,
-    confidence: field.confidence,
-    source: field.source,
-    payload: { source: 'parsedFields' },
-  }));
-
-  const academicRecordRows = buildAcademicRecordFieldRows(parsed.profile.academicRecords);
-  const competitiveExamRows = buildCompetitiveExamFieldRows(parsed.profile.competitiveExams);
-
-  return [...parsedFieldRows, ...academicRecordRows, ...competitiveExamRows];
-};
 
 export const parseResumeFile = async (fileId: number, workspaceId: number) => {
 
@@ -413,108 +250,13 @@ export const saveParsedResume = async (
   return await prisma.$transaction(async (tx) => {
     const candidate = await tx.candidate.create({
       data: {
-        name,
-        email,
+        ...buildParsedCandidateData(parsed, { name, email }),
         resume: resumeFile.resumeUrl,
         resumeKey: resumeFile.resumeKey,
-        board: parsed.profile.board || '',
-        grade10: parsed.profile.grade10 || '',
-        grade12: parsed.profile.grade12 || '',
-        gpa: parsed.profile.gpa || '',
-        degree: parsed.profile.degree || '',
-        summary: parsed.profile.summary || null,
-        aiSummary: serializeAiSummary(parsed.profile.aiSummary),
-        activities: parsed.profile.activities,
-        achievements: parsed.profile.achievements,
-        strengths: parsed.profile.strengths,
-        growthAreas: parsed.profile.growthAreas,
-        skills: parsed.profile.skills,
         workspaceId,
         assignedReviewerId,
       },
     });
-
-    console.log('[saveParsedResume] candidate created', {
-      fileId,
-      candidateId: candidate.id,
-    });
-
-    // Save academic records
-    if (parsed.profile.academicRecords.length > 0) {
-      for (const record of parsed.profile.academicRecords) {
-        await tx.academicRecord.create({
-          data: {
-            standard: record.standard,
-            schoolName: record.schoolName,
-            board: record.board,
-            yearOfPassing: record.yearOfPassing,
-            markingScheme: record.markingScheme,
-            obtainedPercentageOrCgpa: record.obtainedPercentageOrCgpa,
-            candidateId: candidate.id,
-            subjects: {
-              createMany: {
-                data: record.subjects.map((subject) => ({
-                  subject: subject.subject,
-                  maximumMarksOrGrade: subject.maximumMarksOrGrade,
-                  obtainedMarksOrGrade: subject.obtainedMarksOrGrade,
-                })),
-              },
-            },
-          },
-        });
-      }
-    }
-
-    // Save competitive exams
-    if (parsed.profile.competitiveExams.length > 0) {
-      for (const exam of parsed.profile.competitiveExams) {
-        await tx.competitiveExam.create({
-          data: {
-            examName: exam.examName,
-            status: exam.status,
-            testDate: exam.testDate,
-            rollNumber: exam.rollNumber,
-            totalScore: exam.totalScore,
-            rankOrPercentile: exam.rankOrPercentile,
-            result: exam.result,
-            candidateId: candidate.id,
-            sectionScores: {
-              createMany: {
-                data: exam.sectionScores.map((section) => ({
-                  section: section.section,
-                  score: section.score,
-                })),
-              },
-            },
-          },
-        });
-      }
-    }
-
-      if (parsed.essays.length > 0) {
-        await tx.essay.createMany({
-          data: parsed.essays.map((essay: { title: string; content: string }) => ({
-            title: essay.title,
-            content: essay.content,
-            candidateId: candidate.id,
-          })),
-        });
-      }
-
-      const enrichedParsedFields = buildEnrichedParsedFields(parsed);
-
-    if (enrichedParsedFields.length > 0) {
-      await tx.parsedField.createMany({
-        data: enrichedParsedFields.map((field) => ({
-          field: field.field,
-          value: field.value,
-          confidence: field.confidence,
-          source: field.source,
-          payload: field.payload,
-          candidateId: candidate.id,
-        })),
-      });
-    }
 
     console.log('[saveParsedResume] updating resumeFile with candidateId', {
       fileId: resumeFile.id,

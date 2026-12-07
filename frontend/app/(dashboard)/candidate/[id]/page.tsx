@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ElementType, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ElementType, type ReactNode } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,13 +18,19 @@ import {
   ClipboardList,
   Trash2,
 } from "lucide-react";
-import { deleteCandidate, getCandidateById, type CandidateDetailResponse } from "@/api/candidate";
+import {
+  deleteCandidate,
+  getCandidateById,
+  type CandidateAiSummary,
+  type CandidateDetailResponse,
+} from "@/api/candidate";
 import { sendInterviewBot } from "@/api/ai";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { DataPanel } from "@/components/ui/data-panel";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
 import { StatusLabel } from "@/components/ui/status-label";
 import { candidateMeta } from "@/lib/display";
+import CandidateScoreEvaluation from "@/components/dashboard/CandidateScoreEvaluation";
 
 const academicOrder = ["9th", "10th", "11th", "12th"];
 const academicLabel = (standard: string) => standard || "Academic record";
@@ -71,6 +77,32 @@ function BulletList({ items, empty }: { items: string[]; empty: string }) {
   );
 }
 
+function CandidateSummarySection({ candidate }: { candidate: CandidateDetailResponse["candidate"] }) {
+  const summary = candidate.aiSummary;
+  const insights = summary?.keyInsights.length ? summary.keyInsights : candidate.strengths;
+  const growth = summary?.growthAreas.length ? summary.growthAreas : candidate.growthAreas;
+
+  return (
+    <ProfileSection title="AI summary" icon={Sparkles}>
+      <p className="text-sm text-foreground/80 leading-relaxed">
+        {summary?.summary || candidate.summary || "Use Evaluate score to generate an AI summary from the application."}
+      </p>
+      {summary?.summary || candidate.summary || insights.length || growth.length ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mt-5">
+          <div>
+            <h4 className="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-2">Key insights</h4>
+            <BulletList items={insights} empty="No insights yet." />
+          </div>
+          <div>
+            <h4 className="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-2">Growth areas</h4>
+            <BulletList items={growth} empty="No growth areas yet." />
+          </div>
+        </div>
+      ) : null}
+    </ProfileSection>
+  );
+}
+
 export default function CandidateProfilePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -83,7 +115,7 @@ export default function CandidateProfilePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [expandedExamIds, setExpandedExamIds] = useState<number[]>([]);
-  const [selectedAcademicId, setSelectedAcademicId] = useState<number | null>(null);
+  const [selectedAcademicId, setSelectedAcademicId] = useState<number | null>();
   const [showBotModal, setShowBotModal] = useState(false);
   const [meetingUrl, setMeetingUrl] = useState("");
   const [botName, setBotName] = useState("Plaksha Interview Bot");
@@ -93,6 +125,14 @@ export default function CandidateProfilePage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleEvaluationSummary = useCallback((candidateId: number, workspaceId: number, summary: CandidateAiSummary) => {
+    setCandidateData((current) =>
+      current?.id === candidateId && current.workspaceId === workspaceId
+        ? { ...current, aiSummary: summary, activityRubricPending: false }
+        : current
+    );
+  }, []);
 
   const handleDelete = async () => {
     if (!selectedWorkspaceId) return;
@@ -111,25 +151,32 @@ export default function CandidateProfilePage() {
 
   useEffect(() => {
     if (!selectedWorkspaceId) return;
+    let current = true;
 
     const loadCandidate = async () => {
       try {
         setLoading(true);
         setError("");
         const data = await getCandidateById(Number(id), selectedWorkspaceId);
-        setCandidateData(data.candidate);
+        if (current) {
+          setCandidateData(data.candidate);
+          setSelectedAcademicId(undefined);
+        }
       } catch (fetchError) {
         const message = fetchError instanceof Error ? fetchError.message : "Failed to load applicant";
-        setError(message);
+        if (current) setError(message);
       } finally {
-        setLoading(false);
+        if (current) setLoading(false);
       }
     };
 
     loadCandidate();
+    return () => { current = false; };
   }, [id, selectedWorkspaceId]);
 
-  const candidate = candidateData;
+  const candidate = candidateData?.id === Number(id) && candidateData.workspaceId === selectedWorkspaceId
+    ? candidateData
+    : null;
   const academicRecords = useMemo(() => {
     if (!candidate) return [];
 
@@ -174,15 +221,9 @@ export default function CandidateProfilePage() {
   }
 
   const meta = candidateMeta(candidate.degree, candidate.board);
-  const insights =
-    candidate.aiSummary?.keyInsights && candidate.aiSummary.keyInsights.length > 0
-      ? candidate.aiSummary.keyInsights
-      : candidate.strengths;
-  const growth =
-    candidate.aiSummary?.growthAreas && candidate.aiSummary.growthAreas.length > 0
-      ? candidate.aiSummary.growthAreas
-      : candidate.growthAreas;
-  const selectedRecord = academicRecords.find((record) => record.id === selectedAcademicId);
+  const selectedRecord = selectedAcademicId === undefined
+    ? academicRecords.find((record) => record.standard === "9th" && record.subjects.length > 0)
+    : academicRecords.find((record) => record.id === selectedAcademicId);
 
   return (
     <div className="space-y-5 fade-in">
@@ -199,6 +240,9 @@ export default function CandidateProfilePage() {
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <h1 className="text-xl font-semibold tracking-tight text-foreground">{candidate.name}</h1>
                   <StatusLabel status={candidate.status} />
+                  {candidate.applicationStatus ? (
+                    <span className="text-xs text-muted-foreground">Application {candidate.applicationStatus}</span>
+                  ) : null}
                 </div>
                 <p className="text-sm text-muted-foreground mt-1">
                   {[meta, candidate.gpa ? `GPA ${candidate.gpa}` : null].filter(Boolean).join(" · ") || "Profile details unavailable"}
@@ -223,6 +267,14 @@ export default function CandidateProfilePage() {
             >
               <Sparkles className="w-4 h-4" /> Send bot
             </Button>
+            <CandidateScoreEvaluation
+              key={`${candidate.workspaceId}:${candidate.id}`}
+              candidateId={candidate.id}
+              workspaceId={candidate.workspaceId}
+              candidateName={candidate.name}
+              savedRubric={candidate.aiSummary?.activityRubric}
+              onSummary={handleEvaluationSummary}
+            />
             <Button variant="outline" onClick={() => router.push(`/candidate/${id}/analysis`)} className="gap-1.5">
               <ClipboardList className="w-4 h-4" /> Interview analysis
             </Button>
@@ -248,17 +300,26 @@ export default function CandidateProfilePage() {
         </div>
       </DataPanel>
 
+      {candidate.applicationStatus === "pending" ? (
+        <p className="text-sm text-muted-foreground">
+          This application is pending in NoPaperForms. Some profile sections may still be empty.
+        </p>
+      ) : null}
+
       <ProfileSection title="Academic performance" icon={GraduationCap}>
         {academicRecords.length === 0 ? (
           <EmptyText>No academic records found.</EmptyText>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
             {academicRecords.map((record) => {
-              const isSelected = selectedAcademicId === record.id;
+              const isSelected = selectedRecord?.id === record.id;
+              const hasAggregate = Boolean(record.obtainedPercentageOrCgpa);
+              const subjectCount = record.subjects.length;
               return (
                 <button
                   key={record.id}
                   type="button"
+                  aria-expanded={isSelected}
                   onClick={() => setSelectedAcademicId(isSelected ? null : record.id)}
                   className={`rounded-xl bg-muted p-4 text-left transition-colors ${
                     isSelected ? "ring-1 ring-border" : "hover:bg-background/50"
@@ -273,9 +334,13 @@ export default function CandidateProfilePage() {
                     )}
                   </div>
                   <p className="text-2xl font-semibold tracking-tight text-foreground mt-3">
-                    {record.obtainedPercentageOrCgpa || "—"}
+                    {hasAggregate ? record.obtainedPercentageOrCgpa : subjectCount || "—"}
                   </p>
-                  <p className="text-xs text-muted-foreground mt-1">{record.markingScheme || "Score"}</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {!hasAggregate && subjectCount > 0
+                      ? (subjectCount === 1 ? "Subject" : "Subjects")
+                      : record.markingScheme || "Score"}
+                  </p>
                 </button>
               );
             })}
@@ -400,21 +465,7 @@ export default function CandidateProfilePage() {
           )}
         </ProfileSection>
 
-        <ProfileSection title="AI summary" icon={Sparkles}>
-          <p className="text-sm text-foreground/80 leading-relaxed">
-            {candidate.aiSummary?.summary || candidate.summary || "No summary available yet."}
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mt-5">
-            <div>
-              <h4 className="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-2">Key insights</h4>
-              <BulletList items={insights} empty="No insights yet." />
-            </div>
-            <div>
-              <h4 className="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-2">Growth areas</h4>
-              <BulletList items={growth} empty="No growth areas yet." />
-            </div>
-          </div>
-        </ProfileSection>
+        <CandidateSummarySection candidate={candidate} />
 
         <ProfileSection title="Activities & leadership" icon={Trophy}>
           <BulletList items={candidate.activities} empty="No activities listed." />
@@ -422,9 +473,9 @@ export default function CandidateProfilePage() {
           <BulletList items={candidate.achievements} empty="No achievements listed." />
         </ProfileSection>
 
-        <ProfileSection title="Technical skills" icon={Code2}>
+        <ProfileSection title={candidate.applicationStatus ? "Technical background" : "Technical skills"} icon={Code2}>
           {candidate.skills.length === 0 ? (
-            <EmptyText>No skills listed.</EmptyText>
+            <EmptyText>{candidate.applicationStatus ? "No technical coursework or activities reported." : "No skills listed."}</EmptyText>
           ) : (
             <div className="flex flex-wrap gap-2">
               {candidate.skills.map((skill) => (
@@ -448,7 +499,7 @@ export default function CandidateProfilePage() {
             {(candidate.essays ?? []).map((essay) => (
               <div key={essay.id || essay.title} className="rounded-xl bg-muted p-4">
                 <p className="text-sm font-semibold text-foreground mb-2">{essay.title}</p>
-                <p className="text-sm text-foreground/80 leading-relaxed">{essay.content}</p>
+                <p className="text-sm text-foreground/80 leading-relaxed whitespace-pre-wrap break-words">{essay.content}</p>
               </div>
             ))}
           </div>

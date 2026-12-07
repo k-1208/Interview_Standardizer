@@ -32,9 +32,9 @@ export const GEMINI_TIMEOUTS = {
 } as const;
 
 /** Gemini model bound to the workspace's API key (or the server default). */
-export const getGeminiModel = async (workspaceId: number, model: string, timeoutMs: number) => {
+export const getGeminiModel = async (workspaceId: number, model: string, timeoutMs?: number) => {
   const apiKey = await resolveApiKey(workspaceId, 'gemini');
-  return clientFor(apiKey).getGenerativeModel({ model }, { timeout: timeoutMs });
+  return clientFor(apiKey).getGenerativeModel({ model }, timeoutMs === undefined ? undefined : { timeout: timeoutMs });
 };
 
 export const isGeminiTimeout = (error: unknown) => error instanceof GoogleGenerativeAIAbortError;

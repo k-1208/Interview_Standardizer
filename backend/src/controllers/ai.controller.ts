@@ -18,6 +18,7 @@ export const generateQuestions = async (req: Request, res: Response): Promise<vo
   try {
     const payload: {
       workspaceId: number;
+      assignedReviewerId?: number;
       candidateId?: number | null;
       role?: string;
       context?: string;
@@ -26,6 +27,9 @@ export const generateQuestions = async (req: Request, res: Response): Promise<vo
       difficulty?: 'easy' | 'medium' | 'hard';
     } = { workspaceId: req.membership!.workspaceId };
 
+    if (req.membership?.role === 'reviewer') {
+      payload.assignedReviewerId = req.membership.userId;
+    }
     if (candidateId) payload.candidateId = Number(candidateId);
     if (role) payload.role = String(role);
     if (context) payload.context = String(context);
