@@ -9,6 +9,7 @@ import { HttpError } from '../utils/httpError.js';
 interface GenerateInterviewQuestionsInput {
   /** Membership already verified by requireWorkspaceAccess. */
   workspaceId: number;
+  assignedReviewerId?: number;
   candidateId?: number| null;
   role?: string;
   context?: string;
@@ -150,9 +151,13 @@ export const generateInterviewQuestions = async (input: GenerateInterviewQuestio
   let existingGeneratedAt: string | null = null;
 
   if (input.candidateId) {
-    // Scoped to the caller's workspace so candidates of other organisations are unreachable.
     const candidate = await prisma.candidate.findFirst({
-      where: { id: Number(input.candidateId), workspaceId: input.workspaceId, isDeleted: false },
+      where: {
+        id: Number(input.candidateId),
+        workspaceId: input.workspaceId,
+        isDeleted: false,
+        ...(input.assignedReviewerId === undefined ? {} : { assignedReviewerId: input.assignedReviewerId }),
+      },
       select: {
         id: true,
         name: true,

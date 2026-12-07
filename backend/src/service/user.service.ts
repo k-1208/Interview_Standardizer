@@ -1,5 +1,6 @@
 import { prisma } from '../utils/prismaClient.js';
 import { HttpError } from '../utils/httpError.js';
+import { noPaperFormsApplicationNumberField } from '../utils/nopaperformsApplication.js';
 
 type WorkspaceRole = 'super_admin' | 'admin' | 'reviewer';
 
@@ -146,6 +147,13 @@ export async function getUser(userId: number, workspaceId: number) {
 				grade12: true,
 				gpa: true,
 				status: true,
+				applicationStatus: true,
+				parsedFields: {
+					where: noPaperFormsApplicationNumberField,
+					orderBy: { id: 'desc' },
+					take: 1,
+					select: { value: true },
+				},
 				createdAt: true,
 				updatedAt: true,
 			},
@@ -183,7 +191,10 @@ export async function getUser(userId: number, workspaceId: number) {
 				cancelledInterviews,
 				pendingInvitations: permissions.canInviteMembers ? pendingInvitations : 0,
 			},
-			recentCandidates,
+			recentCandidates: recentCandidates.map(({ parsedFields, ...candidate }) => ({
+				...candidate,
+				applicationNumber: parsedFields[0]?.value ?? null,
+			})),
 		},
 		membership: {
 			role: membership.role,

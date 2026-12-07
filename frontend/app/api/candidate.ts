@@ -7,14 +7,52 @@ interface ApiResponse<T> {
 	data?: T;
 }
 
+export type ApplicationStatus = 'completed' | 'pending';
+export type ApplicationStatusFilter = 'all' | ApplicationStatus;
+
+export type CandidateAiSummary = {
+	summary: string;
+	keyInsights: string[];
+	growthAreas: string[];
+	activityRubric?: {
+		version: string;
+		eca: ActivityRubricDomain;
+		cca: ActivityRubricDomain;
+		lowOpportunityBonus: 0 | 2 | null;
+		reviewNotes: string[];
+	};
+};
+
+type ActivityRubricDomain = {
+	score: number;
+	maximum: number;
+	ratings: Array<{
+		criterionId: string;
+		score: number;
+		criterion: string;
+		rationale: string;
+		evidence: Array<{ sourceId: string; quote: string }>;
+		footnotes: string[];
+	}>;
+};
+
+type CandidateAiSummaryResponse =
+	| { state: 'ready'; summary: CandidateAiSummary }
+	| { state: 'pending' }
+	| { state: 'idle' }
+	| { state: 'failed'; message: string }
+	| { state: 'unavailable' };
+
 export interface CandidateListItem {
 	id: number;
 	name: string;
+	applicationNumber: string | null;
 	board: string;
 	grade10: string;
 	grade12: string;
 	gpa?: string | null;
 	status: string;
+	applicationStatus: ApplicationStatus | null;
 	degree?: string | null;
 	assignedReviewerId?: number | null;
 	assignedReviewer?: {
@@ -29,6 +67,7 @@ export interface CandidateListItem {
 export interface CandidateListResponse {
 	workspaceId: number;
 	userRole?: string;
+	canImportNoPaperForms: boolean;
 	candidates: CandidateListItem[];
 }
 
@@ -51,6 +90,54 @@ export const getCandidates = async (workspaceId: number) => {
 	return raw.data;
 };
 
+export type ApplicationImportStatus = {
+	runId: string;
+	statusFilter: ApplicationStatusFilter;
+	state: 'queued' | 'running' | 'retrying' | 'completed' | 'failed';
+	restarted: boolean;
+	message?: string;
+	fetched: number;
+	pages: number;
+	created: number;
+	updated: number;
+	unchanged: number;
+	skipped: number;
+};
+
+export async function importNoPaperFormsCandidates(workspaceId: number, applicationStatus: ApplicationStatusFilter) {
+	const response = await fetch(`${BACKEND_BASE_URL}/api/candidates/import/nopaperforms`, {
+		method: 'POST',
+		credentials: 'include',
+		headers: {
+			'Content-Type': 'application/json',
+			'ngrok-skip-browser-warning': 'true',
+			'X-Requested-With': 'XMLHttpRequest',
+		},
+		body: JSON.stringify({ workspaceId, applicationStatus }),
+	});
+	const raw = await response.json().catch(() => ({})) as ApiResponse<ApplicationImportStatus>;
+	if (!response.ok || !raw.success || !raw.data) {
+		throw new Error(raw.message || 'Unable to import NoPaperForms applications.');
+	}
+	return raw.data;
+}
+
+export async function getNoPaperFormsImportStatus(workspaceId: number) {
+	const response = await fetch(`${BACKEND_BASE_URL}/api/candidates/import/nopaperforms?workspaceId=${workspaceId}`, {
+		credentials: 'include',
+		cache: 'no-store',
+		headers: {
+			'ngrok-skip-browser-warning': 'true',
+			'X-Requested-With': 'XMLHttpRequest',
+		},
+	});
+	const raw = await response.json().catch(() => ({})) as ApiResponse<ApplicationImportStatus | null>;
+	if (!response.ok || !raw.success || raw.data === undefined) {
+		throw new Error(raw.message || 'Unable to check the NoPaperForms import.');
+	}
+	return raw.data;
+}
+
 export interface CandidateDetailResponse {
 	workspaceId: number;
 	candidate: {
@@ -65,12 +152,10 @@ export interface CandidateDetailResponse {
 		gpa: string;
 		degree: string;
 		status: string;
+		applicationStatus: ApplicationStatus | null;
 		summary: string | null;
-		aiSummary?: {
-			summary: string | null;
-			keyInsights?: string[];
-			growthAreas?: string[];
-		} | null;
+		aiSummary?: CandidateAiSummary | null;
+		activityRubricPending: boolean;
 		activities: string[];
 		achievements: string[];
 		strengths: string[];
@@ -201,6 +286,27 @@ export const getCandidateById = async (candidateId: number, workspaceId: number)
 
 	return raw.data;
 };
+
+export async function requestCandidateAiSummary(candidateId: number, workspaceId: number, enqueue: boolean, signal: AbortSignal) {
+	const url = `${BACKEND_BASE_URL}/api/candidates/${candidateId}/ai-summary`;
+	const response = await fetch(enqueue ? url : `${url}?workspaceId=${workspaceId}`, {
+		method: enqueue ? 'POST' : 'GET',
+		credentials: 'include',
+		signal,
+		cache: 'no-store',
+		headers: {
+			'Content-Type': 'application/json',
+			'ngrok-skip-browser-warning': 'true',
+			'X-Requested-With': 'XMLHttpRequest',
+		},
+		body: enqueue ? JSON.stringify({ workspaceId }) : undefined,
+	});
+	const raw = await response.json().catch(() => ({})) as ApiResponse<CandidateAiSummaryResponse>;
+	if (!response.ok || !raw.success || !raw.data) {
+		throw new Error(raw.message || 'The AI summary could not be loaded.');
+	}
+	return raw.data;
+}
 
 export const getCandidateTranscriptAnalysis = async (candidateId: number, workspaceId: number) => {
 	const response = await fetch(

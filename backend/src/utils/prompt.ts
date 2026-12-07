@@ -349,6 +349,8 @@ PASS 4 — REMAINING FIELDS:
   - email: from "Email Address" in Personal Details — "" if blank
   - activities: from "Extra-Curricular Activities" table → "<Activity> - <Level> - <Achievement>"
   - achievements: from Co-Curricular and Leadership sections
+  - For every activity or achievement, preserve the exact event and organizer if named, the round/stage and geographic scope, the year, rank/medal or participation, role, duration, and any certificate, report, or other evidence described in the source. Keep these details together in the same item for evaluation against the ECA/CCA rubric.
+  - Preserve competition brands and stage labels separately: "SOF International Mathematics Olympiad (school rank 1)" and "IOQM qualifier" must never be rewritten as participation at the official International Mathematical Olympiad. Do not infer a tier, expand an ambiguous acronym, or invent required evidence.
   - essays: question text → title, full answer text → content
 
 PASS 5 — AI SUMMARY (REQUIRED — goes inside "profile.aiSummary"):

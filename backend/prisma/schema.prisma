@@ -19,6 +19,11 @@ enum CandidateStatus {
   completed
 }
 
+enum ApplicationStatus {
+  pending
+  completed
+}
+
 enum Confidence {
   high
   medium
@@ -77,8 +82,29 @@ model Workspace {
   invitations       Invitation[]
   candidates        Candidate[]
   apiKeys           WorkspaceApiKey[]
+  noPaperFormsImport NoPaperFormsImport?
 
   @@map("workspaces")
+}
+
+model NoPaperFormsImport {
+  workspaceId  Int       @id
+  runId        String    @db.Uuid
+  statusFilter String    @db.VarChar(10)
+  nextToken    String?   @db.Text
+  cursorHashes String[]  @default([])
+  restarted    Boolean   @default(false)
+  completedAt  DateTime?
+  pages        Int       @default(0)
+  fetched      Int       @default(0)
+  created      Int       @default(0)
+  updated      Int       @default(0)
+  unchanged    Int       @default(0)
+  skipped      Int       @default(0)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("nopaperforms_imports")
 }
 
 model WorkspaceMember {
@@ -168,6 +194,7 @@ model Candidate {
   status           CandidateStatus   @default(pending)
   summary          String?           @db.Text
   aiSummary        String?           @db.Text
+  aiSummaryClaimUntil DateTime?
   activities       Json              // string[]
   achievements     Json              // string[]
   strengths        Json              // string[]
@@ -177,6 +204,10 @@ model Candidate {
   updatedAt        DateTime          @updatedAt
   workspaceId      Int
   assignedReviewerId Int?
+  nopaperformsFormId Int?
+  nopaperformsLeadId String?           @db.VarChar(100)
+  nopaperformsHash   String?           @db.Char(64)
+  applicationStatus  ApplicationStatus?
   // Soft delete: hidden from the app but kept in the database.
   isDeleted          Boolean           @default(false)
   deletedAt          DateTime?
@@ -194,6 +225,7 @@ model Candidate {
   resumeFiles        ResumeFile[]
 
   @@index([workspaceId, isDeleted])
+  @@unique([workspaceId, nopaperformsFormId, nopaperformsLeadId], map: "candidates_nopaperforms_identity_key")
   @@map("candidates")
 }
 

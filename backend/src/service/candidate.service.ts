@@ -2,6 +2,8 @@ import { prisma } from '../utils/prismaClient.js';
 import { notifyCandidateAssigned } from './emailNotification.service.js';
 import { normalizeAiSummary } from '../utils/aiSummary.js';
 import { HttpError } from '../utils/httpError.js';
+import { canImportNoPaperForms } from './nopaperforms.service.js';
+import { noPaperFormsApplicationNumberField } from '../utils/nopaperformsApplication.js';
 
 export type GetCandidateDetailInput = {
 	userId: number;
@@ -31,6 +33,7 @@ export async function getCandidateDetail({ userId, workspaceId, candidateId }: G
 			id: candidateId,
 			workspaceId,
 			isDeleted: false,
+			...(membership.role === 'reviewer' ? { assignedReviewerId: userId } : {}),
 		},
 		select: {
 			id: true,
@@ -45,6 +48,7 @@ export async function getCandidateDetail({ userId, workspaceId, candidateId }: G
 			gpa: true,
 			degree: true,
 			status: true,
+			applicationStatus: true,
 			summary: true,
 			aiSummary: true,
 			activities: true,
@@ -178,11 +182,13 @@ export async function getCandidateDetail({ userId, workspaceId, candidateId }: G
 		throw new HttpError(404, 'Applicant not found in this workspace');
 	}
 
+	const aiSummary = normalizeAiSummary(candidate.aiSummary);
 	return {
 		workspaceId,
 		candidate: {
 			...candidate,
-			aiSummary: normalizeAiSummary(candidate.aiSummary),
+			aiSummary,
+			activityRubricPending: Boolean((candidate.applicationStatus || candidate.resumeKey || candidate.resume) && !aiSummary?.activityRubric),
 		},
 	};
 }
@@ -210,6 +216,7 @@ export async function getCandidateTranscriptAnalysis({
 		},
 		select: {
 			id: true,
+			role: true,
 		},
 	});
 
@@ -222,6 +229,7 @@ export async function getCandidateTranscriptAnalysis({
 			id: candidateId,
 			workspaceId,
 			isDeleted: false,
+			...(membership.role === 'reviewer' ? { assignedReviewerId: userId } : {}),
 		},
 		select: {
 			id: true,
@@ -293,6 +301,7 @@ export async function getCandidates({ userId, workspaceId }: GetCandidatesInput)
 		select: {
 			id: true,
 			role: true,
+			workspace: { select: { slug: true } },
 		},
 	});
 
@@ -321,7 +330,14 @@ export async function getCandidates({ userId, workspaceId }: GetCandidatesInput)
 			grade12: true,
 			gpa: true,
 			status: true,
+			applicationStatus: true,
 			assignedReviewerId: true,
+			parsedFields: {
+				where: noPaperFormsApplicationNumberField,
+				orderBy: { id: 'desc' },
+				take: 1,
+				select: { value: true },
+			},
 			assignedReviewer: {
 				select: {
 					id: true,
@@ -337,7 +353,11 @@ export async function getCandidates({ userId, workspaceId }: GetCandidatesInput)
 	return {
 		workspaceId,
 		userRole: membership.role,
-		candidates,
+		canImportNoPaperForms: membership.role !== 'reviewer' && canImportNoPaperForms(membership.workspace.slug),
+		candidates: candidates.map(({ parsedFields, ...candidate }) => ({
+			...candidate,
+			applicationNumber: parsedFields[0]?.value ?? null,
+		})),
 	};
 }
 

@@ -8,7 +8,7 @@
     "start": "node dist/src/server.js",
     "dev": "nodemon --watch src --ext ts --exec \"npm run build && node dist/src/server.js\"",
     "worker": "node dist/src/worker.js",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "npm run build && node --test test/*.test.mjs",
     "seed:plaksha": "npm run build && node dist/src/scripts/seedPlaksha.js"
   },
   "keywords": [],

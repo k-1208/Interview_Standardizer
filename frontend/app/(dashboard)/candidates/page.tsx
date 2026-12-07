@@ -3,43 +3,25 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Search, Plus, CheckCircle2, ChevronLeft, ChevronRight, UserCheck } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DataPanel, DataTable, DataTd, DataTh } from "@/components/ui/data-panel";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
-import { StatusLabel, ScoreValue } from "@/components/ui/status-label";
+import { ApplicationStatusLabel, StatusLabel, ScoreValue } from "@/components/ui/status-label";
 import { statusConfig } from "@/lib/mock-data";
 import {
-  candidateMeta,
   formatRelativeTime,
   formatRole,
   formatUpdatedSummary,
   parseScore,
 } from "@/lib/display";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { getCandidates, assignReviewer } from "@/api/candidate";
+import {
+  getCandidates, assignReviewer, getNoPaperFormsImportStatus, importNoPaperFormsCandidates,
+  type ApplicationImportStatus, type ApplicationStatusFilter, type CandidateListItem,
+} from "@/api/candidate";
 import { getProfile } from "@/api/user";
-
-type CandidateRecord = {
-  id: number;
-  name: string;
-  board: string;
-  grade10: string;
-  grade12: string;
-  gpa?: string | null;
-  status: string;
-  degree?: string | null;
-  assignedReviewerId?: number | null;
-  assignedReviewer?: {
-    id: number;
-    name: string | null;
-    email?: string | null;
-  } | null;
-  createdAt?: string;
-  updatedAt: string;
-};
 
 type WorkspaceMember = {
   role?: string;
@@ -53,6 +35,8 @@ type WorkspaceMember = {
 };
 
 const PAGE_SIZE = 10;
+const isImportActive = (status: ApplicationImportStatus | null | undefined) =>
+  status?.state === "queued" || status?.state === "running" || status?.state === "retrying";
 const filterTriggerClass =
   "h-10 w-[148px] rounded-full bg-background border-border text-xs font-medium shadow-none";
 
@@ -62,9 +46,18 @@ export default function CandidateDatabasePage() {
   const [search, setSearch] = useState("");
   const [boardFilter, setBoardFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [applicationFilter, setApplicationFilter] = useState<ApplicationStatusFilter>("all");
+  const [importFilter, setImportFilter] = useState<ApplicationStatusFilter>("all");
+  const [importWorkspaceId, setImportWorkspaceId] = useState<number | null>(null);
+  const [importState, setImportState] = useState<{
+    workspaceId: number; status: ApplicationImportStatus | null; error?: string;
+  } | null>(null);
+  const [startingImport, setStartingImport] = useState(false);
+  const [startedImport, setStartedImport] = useState<{ workspaceId: number; runId: string } | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [sortBy, setSortBy] = useState<string>("date");
   const [currentPage, setCurrentPage] = useState(1);
-  const [candidates, setCandidates] = useState<CandidateRecord[]>([]);
+  const [candidates, setCandidates] = useState<CandidateListItem[]>([]);
   const [workspaceMembers, setWorkspaceMembers] = useState<WorkspaceMember[]>([]);
   const [userRole, setUserRole] = useState<string>("reviewer");
   const [isLoading, setIsLoading] = useState(true);
@@ -93,12 +86,14 @@ export default function CandidateDatabasePage() {
         if (candidateResult.status === "fulfilled") {
           const data = candidateResult.value;
           setCandidates(data.candidates || []);
+          setImportWorkspaceId(data.canImportNoPaperForms ? workspaceId : null);
           if (data.userRole) {
             setUserRole(data.userRole);
           }
         } else {
           console.error("[candidates] failed to load applicants", candidateResult.reason);
           setCandidates([]);
+          setImportWorkspaceId(null);
         }
 
         if (profileResult.status === "fulfilled") {
@@ -124,9 +119,82 @@ export default function CandidateDatabasePage() {
     return () => {
       isMounted = false;
     };
-  }, [selectedWorkspaceId]);
+  }, [selectedWorkspaceId, refreshVersion]);
 
   const isAdminOrSuper = useMemo(() => ["super_admin", "admin"].includes(userRole), [userRole]);
+  const canImport = isAdminOrSuper && importWorkspaceId === Number(selectedWorkspaceId);
+  const workspaceId = Number(selectedWorkspaceId);
+  const currentImport = importState?.workspaceId === workspaceId ? importState : null;
+  const importStatus = currentImport?.status;
+  const importPending = startingImport || isImportActive(importStatus);
+  const canResumeImport = importStatus?.state === "failed" && importStatus.statusFilter === importFilter;
+  const showApplicationFilter = canImport || candidates.some((candidate) => candidate.applicationStatus);
+
+  useEffect(() => {
+    if (!canImport) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let activeRun = startedImport?.workspaceId === workspaceId ? startedImport.runId : undefined;
+
+    const pollImport = async () => {
+      try {
+        const status = await getNoPaperFormsImportStatus(workspaceId);
+        if (cancelled) return;
+        setImportState({ workspaceId, status });
+        if (!status) return;
+        if (isImportActive(status)) {
+          activeRun = status.runId;
+          timer = setTimeout(pollImport, 3_000);
+        } else if (status.runId === activeRun && status.pages > 0) {
+          setRefreshVersion((version) => version + 1);
+        }
+      } catch (error) {
+        if (cancelled) return;
+        const message = error instanceof Error ? error.message : "Unable to check the import.";
+        setImportState((current) => ({
+          workspaceId,
+          status: current?.workspaceId === workspaceId ? current.status : null,
+          error: message,
+        }));
+        timer = setTimeout(pollImport, 5_000);
+      }
+    };
+
+    void pollImport();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [canImport, workspaceId, startedImport]);
+
+  const handleImport = async () => {
+    if (!canImport || importPending) return;
+    setStartingImport(true);
+    try {
+      const status = await importNoPaperFormsCandidates(workspaceId, importFilter);
+      setImportState({ workspaceId, status });
+      setStartedImport({ workspaceId, runId: status.runId });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to start the import.";
+      setImportState((current) => ({
+        workspaceId,
+        status: current?.workspaceId === workspaceId ? current.status : null,
+        error: message,
+      }));
+    } finally {
+      setStartingImport(false);
+    }
+  };
+
+  const importError = currentImport?.error || (importStatus?.state === "failed" ? importStatus.message : undefined);
+  const importSummary = importStatus
+    ? `${importStatus.fetched.toLocaleString()} applications read across ${importStatus.pages.toLocaleString()} pages. ${importStatus.created.toLocaleString()} added, ${importStatus.updated.toLocaleString()} updated, ${importStatus.unchanged.toLocaleString()} unchanged, ${importStatus.skipped.toLocaleString()} skipped.`
+    : "";
+  const importMessage = importStatus?.state === "queued" ? "Import queued."
+    : importStatus?.state === "retrying" ? "The import will retry automatically."
+    : importStatus?.state === "completed" ? "Import complete."
+    : importStatus?.state === "failed" ? "Import stopped."
+    : importStatus?.state === "running" ? "Import in progress." : "";
 
   const assignableMembers = useMemo(() => {
     return workspaceMembers.filter((member) => {
@@ -187,11 +255,12 @@ export default function CandidateDatabasePage() {
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     const list = candidates.filter((c) => {
-      const haystack = `${c.name} ${c.degree || ""} ${c.board || ""} ${c.assignedReviewer?.name || ""}`.toLowerCase();
+      const haystack = `${c.name} ${c.applicationNumber || ""} ${c.degree || ""} ${c.board || ""} ${c.assignedReviewer?.name || ""}`.toLowerCase();
       const matchSearch = !query || haystack.includes(query) || String(c.id).includes(query);
       const matchBoard = boardFilter === "all" || c.board === boardFilter;
       const matchStatus = statusFilter === "all" || c.status === statusFilter;
-      return matchSearch && matchBoard && matchStatus;
+      const matchApplication = applicationFilter === "all" || c.applicationStatus === applicationFilter;
+      return matchSearch && matchBoard && matchStatus && matchApplication;
     });
 
     return [...list].sort((a, b) => {
@@ -199,7 +268,7 @@ export default function CandidateDatabasePage() {
       if (sortBy === "score") return (parseScore(b.grade12) || 0) - (parseScore(a.grade12) || 0);
       return new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime();
     });
-  }, [candidates, search, boardFilter, statusFilter, sortBy]);
+  }, [candidates, search, boardFilter, statusFilter, applicationFilter, sortBy]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, pageCount);
@@ -208,7 +277,11 @@ export default function CandidateDatabasePage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, boardFilter, statusFilter, sortBy, selectedWorkspaceId]);
+  }, [search, boardFilter, statusFilter, applicationFilter, sortBy, selectedWorkspaceId]);
+
+  useEffect(() => {
+    setApplicationFilter("all");
+  }, [selectedWorkspaceId]);
 
   const boards = useMemo(
     () => [
@@ -236,7 +309,7 @@ export default function CandidateDatabasePage() {
     }
   };
 
-  const renderEvaluator = (candidate: CandidateRecord) => {
+  const renderEvaluator = (candidate: CandidateListItem) => {
     const assigned = candidate.assignedReviewer;
     const assignedMember = assigned?.id ? memberById.get(assigned.id) : undefined;
     const assignedName = assigned?.name || "Unassigned";
@@ -309,14 +382,45 @@ export default function CandidateDatabasePage() {
           </p>
         </div>
         {isAdminOrSuper ? (
-          <Button
-            className="h-10 px-4 rounded-full font-medium shrink-0 self-start bg-foreground text-background hover:bg-foreground/90"
-            onClick={() => router.push("/upload")}
-          >
-            <Plus className="w-4 h-4" /> Add applicant
-          </Button>
+          <div className="flex flex-wrap gap-2 self-start">
+            {canImport ? (
+              <>
+                <Select value={importFilter} onValueChange={(value: ApplicationStatusFilter) => setImportFilter(value)} disabled={importPending}>
+                  <SelectTrigger aria-label="Application status to import" className={filterTriggerClass}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="completed">Import completed</SelectItem>
+                    <SelectItem value="pending">Import pending</SelectItem>
+                    <SelectItem value="all">Completed and pending</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button variant="outline" className="h-10 rounded-full" onClick={handleImport} disabled={importPending}>
+                  {importPending ? "Importing…" : canResumeImport ? "Resume import" : "Import NoPaperForms"}
+                </Button>
+              </>
+            ) : null}
+            <Button
+              className="h-10 px-4 rounded-full font-medium bg-foreground text-background hover:bg-foreground/90"
+              onClick={() => router.push("/upload")}
+            >
+              <Plus className="w-4 h-4" /> Add applicant
+            </Button>
+          </div>
         ) : null}
       </div>
+
+      {canImport && (importMessage || importError) ? (
+        <div className="mb-4 space-y-1 text-sm">
+          {importMessage ? (
+            <p role="status" className="text-muted-foreground">
+              {importMessage} {importSummary}
+              {importStatus?.restarted ? " An expired cursor caused some applications to be read again." : ""}
+            </p>
+          ) : null}
+          {importError ? <p role="alert" className="text-destructive">{importError}</p> : null}
+        </div>
+      ) : null}
 
       {assignSuccess ? (
         <div className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-2.5">
@@ -330,13 +434,25 @@ export default function CandidateDatabasePage() {
           <div className="relative w-full lg:max-w-[420px]">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
-              placeholder="Search name, degree, board..."
+              placeholder="Search name, application ID, board..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="h-10 pl-10 rounded-full bg-background border-border shadow-none"
             />
           </div>
           <div className="flex items-center gap-2 overflow-x-auto">
+            {showApplicationFilter ? (
+              <Select value={applicationFilter} onValueChange={(value: ApplicationStatusFilter) => setApplicationFilter(value)}>
+                <SelectTrigger aria-label="Application status" className={filterTriggerClass}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Any application status</SelectItem>
+                  <SelectItem value="completed">Completed applications</SelectItem>
+                  <SelectItem value="pending">Pending applications</SelectItem>
+                </SelectContent>
+              </Select>
+            ) : null}
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger className={filterTriggerClass}>
                 <SelectValue placeholder="Status" />
@@ -370,7 +486,7 @@ export default function CandidateDatabasePage() {
               <SelectContent>
                 <SelectItem value="date">Newest first</SelectItem>
                 <SelectItem value="name">Name A–Z</SelectItem>
-                <SelectItem value="score">Score high–low</SelectItem>
+                <SelectItem value="score">Academic score high–low</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -387,10 +503,11 @@ export default function CandidateDatabasePage() {
         <DataTable>
           <thead>
             <tr>
-              <DataTh className="w-[34%]">Applicant</DataTh>
-              <DataTh className="w-[12%]">Score</DataTh>
-              <DataTh className="w-[18%]">Status</DataTh>
-              <DataTh className="w-[24%]">Evaluator</DataTh>
+              <DataTh className="w-[27%]">Applicant</DataTh>
+              <DataTh className="w-[9%]">Academic score</DataTh>
+              <DataTh className="w-[15%]">Review status</DataTh>
+              <DataTh className="w-[17%]">Application status</DataTh>
+              <DataTh className="w-[20%]">Evaluator</DataTh>
               <DataTh className="w-[12%]" align="right">
                 Updated
               </DataTh>
@@ -400,14 +517,14 @@ export default function CandidateDatabasePage() {
             {isLoading ? (
               [0, 1, 2, 3, 4].map((row) => (
                 <tr key={row}>
-                  <DataTd colSpan={5}>
+                  <DataTd colSpan={6}>
                     <div className="h-10 rounded-lg bg-muted animate-pulse" />
                   </DataTd>
                 </tr>
               ))
             ) : pageItems.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-20 text-center text-sm text-muted-foreground">
+                <td colSpan={6} className="py-20 text-center text-sm text-muted-foreground">
                   {userRole === "reviewer" && candidates.length > 0 ? (
                     <div className="space-y-2">
                       <UserCheck className="w-8 h-8 text-muted-foreground/40 mx-auto" />
@@ -424,7 +541,6 @@ export default function CandidateDatabasePage() {
             ) : (
               pageItems.map((candidate) => {
                 const score = parseScore(candidate.grade12) ?? parseScore(candidate.gpa);
-                const meta = candidateMeta(candidate.degree, candidate.board);
 
                 return (
                   <tr
@@ -440,7 +556,7 @@ export default function CandidateDatabasePage() {
                         <div className="min-w-0">
                           <p className="text-sm font-medium text-foreground truncate">{candidate.name}</p>
                           <p className="text-xs text-muted-foreground mt-0.5 truncate">
-                            {meta || "Degree not specified"}
+                            {candidate.applicationNumber ? `Application ID: ${candidate.applicationNumber}` : "Application ID unavailable"}
                           </p>
                         </div>
                       </div>
@@ -450,6 +566,9 @@ export default function CandidateDatabasePage() {
                     </DataTd>
                     <DataTd>
                       <StatusLabel status={candidate.status} />
+                    </DataTd>
+                    <DataTd>
+                      <ApplicationStatusLabel status={candidate.applicationStatus} />
                     </DataTd>
                     <DataTd
                       onClick={(event) => {

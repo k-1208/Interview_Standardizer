@@ -1,4 +1,6 @@
-import { sendError } from '../utils/httpError.js';
+import { badRequest, forbidden, sendError } from '../utils/httpError.js';
+import { getNoPaperFormsImportStatus, startNoPaperFormsImport } from '../service/nopaperformsImport.service.js';
+import { getCandidateEvaluation } from '../service/candidateEvaluation.service.js';
 import type { Request, Response } from 'express';
 import {
 	getCandidateDetail,
@@ -62,6 +64,41 @@ export async function listCandidates(req: Request, res: Response): Promise<void>
 		res.status(200).json({ success: true, data });
 	} catch (error) {
 		sendError(res, error, 'candidate/listCandidates', 'Failed to load applicants');
+	}
+}
+
+export async function candidateEvaluation(req: Request, res: Response): Promise<void> {
+	try {
+		const candidateId = Number(req.params.id);
+		if (!Number.isSafeInteger(candidateId) || candidateId <= 0) {
+			throw badRequest('Valid candidate id is required.');
+		}
+		if (!req.membership) throw forbidden('Workspace access is required.');
+		const enqueue = req.method === 'POST';
+		const data = await getCandidateEvaluation(candidateId, req.membership, enqueue);
+		res.set('Cache-Control', 'no-store').status(enqueue && data.state === 'pending' ? 202 : 200).json({ success: true, data });
+	} catch (error) {
+		sendError(res, error, 'candidate/aiSummary', 'Failed to load the AI summary.');
+	}
+}
+
+export async function importNoPaperFormsCandidates(req: Request, res: Response): Promise<void> {
+	try {
+		if (!req.membership) throw forbidden('Workspace access is required.');
+		const workspaceId = req.membership.workspaceId;
+		if (req.method === 'GET') {
+			const data = await getNoPaperFormsImportStatus(workspaceId);
+			res.set('Cache-Control', 'no-store').json({ success: true, data });
+			return;
+		}
+		const filter: unknown = req.body?.applicationStatus ?? 'all';
+		if (filter !== 'all' && filter !== 'completed' && filter !== 'pending') {
+			throw badRequest('Application status must be all, completed, or pending.');
+		}
+		const data = await startNoPaperFormsImport(workspaceId, filter);
+		res.status(202).json({ success: true, data });
+	} catch (error) {
+		sendError(res, error, 'candidate/importNoPaperForms', 'Failed to import applications.');
 	}
 }
 
