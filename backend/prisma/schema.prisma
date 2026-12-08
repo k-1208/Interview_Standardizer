@@ -207,7 +207,11 @@ model Candidate {
   nopaperformsFormId Int?
   nopaperformsLeadId String?           @db.VarChar(100)
   nopaperformsHash   String?           @db.Char(64)
+  // Hash of the raw list row (including written-answer reference ids).
+  nopaperformsRowHash String?          @db.Char(64)
   applicationStatus  ApplicationStatus?
+  // Shortlisted in NoPaperForms (form field_120818 = "Yes"); refreshed on every sync.
+  shortlisted        Boolean           @default(false)
   // Soft delete: hidden from the app but kept in the database.
   isDeleted          Boolean           @default(false)
   deletedAt          DateTime?

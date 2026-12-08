@@ -55,8 +55,11 @@ const technicalTopic = /\b(?:computer science|computer applications?|computer pr
 
 // This allowlist belongs to Plaksha's Undergraduate Application Form (18810).
 // It excludes unrelated attachments and financial, health, and identity fields.
+// Shortlisting checkbox on form 18810: [] when not set, [{ id, title: 'Yes' }] when shortlisted.
+export const shortlistedField = 'field_120818';
+
 export const applicationFields = [
-  'lead_id', 'application_no', 'form_status', 'first_name', 'last_name', 'field_76766',
+  'lead_id', 'application_no', 'form_status', shortlistedField, 'first_name', 'last_name', 'field_76766',
   'email', 'registered_email', 'field_121674', cell('field_76685', 7),
   ...academicTables.flatMap(({ prefix, scoreColumn }) =>
     Array.from({ length: scoreColumn }, (_, i) => cell(prefix, i + 1))),
@@ -70,6 +73,14 @@ export const applicationFields = [
       .map((column) => cell(prefix, column))),
   ...writtenFields.map(({ id }) => id),
 ];
+
+export function readShortlisted(raw: unknown): boolean {
+  const options = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? [raw] : [raw];
+  return options.some((option) => {
+    const title = option && typeof option === 'object' ? (option as Record<string, unknown>).title : option;
+    return typeof title === 'string' && title.trim().toLowerCase() === 'yes';
+  });
+}
 
 function value(raw: unknown, max = Infinity): string {
   if (typeof raw !== 'string' && typeof raw !== 'number') return '';
@@ -199,5 +210,6 @@ export function parseNoPaperFormsApplication(row: Application, paragraphs: Reado
       ...noPaperFormsApplicationNumberField, value: applicationNumber, confidence: 'high',
     }] : [],
   };
-  return { leadId, applicationStatus, parsed, identity: { name, email } } as const;
+  const shortlisted = readShortlisted(row[shortlistedField]);
+  return { leadId, applicationStatus, shortlisted, parsed, identity: { name, email } } as const;
 }

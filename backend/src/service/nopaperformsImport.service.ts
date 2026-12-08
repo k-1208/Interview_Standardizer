@@ -3,7 +3,7 @@ import type { NoPaperFormsImport } from '../../generated/prisma/client.js';
 import { prisma } from '../utils/prismaClient.js';
 import { HttpError } from '../utils/httpError.js';
 import {
-  lockNoPaperFormsImport, requireNoPaperFormsWorkspace, type ApplicationImportFilter,
+  getNoPaperFormsWorkspaceSlug, lockNoPaperFormsImport, requireNoPaperFormsWorkspace, type ApplicationImportFilter,
 } from './nopaperforms.service.js';
 import { noPaperFormsImportQueue } from './queue/nopaperformsImport.queue.js';
 
@@ -14,8 +14,10 @@ function importStatus(
   state: 'queued' | 'running' | 'retrying' | 'completed' | 'failed',
   message?: string,
 ) {
-  const { runId, statusFilter, restarted, pages, fetched, created, updated, unchanged, skipped } = checkpoint;
-  return { runId, statusFilter, state, restarted, pages, fetched, created, updated, unchanged, skipped, message };
+  const { runId, statusFilter, restarted, pages, fetched, created, updated, unchanged, skipped, completedAt } = checkpoint;
+  return {
+    runId, statusFilter, state, restarted, pages, fetched, created, updated, unchanged, skipped, message, completedAt,
+  };
 }
 
 function queueFailure(): never {
@@ -78,4 +80,22 @@ export async function startNoPaperFormsImport(workspaceId: number, filter: Appli
     await noPaperFormsImportQueue.add('import', { workspaceId, runId, filter }, { jobId: runId }).catch(queueFailure);
     return importStatus(checkpoint, 'queued');
   }, { timeout: 10_000 });
+}
+
+/**
+ * Scheduled sync: starts a full import for the configured workspace, or leaves
+ * an import that is already queued/running alone. Unchanged applications are
+ * skipped by hash, so only new or edited ones are written.
+ */
+export async function startScheduledNoPaperFormsSync() {
+  const slug = getNoPaperFormsWorkspaceSlug();
+  if (!slug) return null;
+  const workspace = await prisma.workspace.findUnique({ where: { slug }, select: { id: true } });
+  if (!workspace) {
+    console.warn('[nopaperforms] scheduled sync skipped: workspace not found', { slug });
+    return null;
+  }
+  const status = await startNoPaperFormsImport(workspace.id, 'all');
+  console.log('[nopaperforms] scheduled sync', { workspaceId: workspace.id, state: status.state, runId: status.runId });
+  return status;
 }

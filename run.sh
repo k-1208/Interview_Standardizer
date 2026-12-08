@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # One-command setup for the full stack (Postgres, Redis, migrations, API,
-# workers, frontend) plus the Plaksha seed data.
+# workers, frontend) plus the Plaksha seed data and the NoPaperForms
+# applicant sync (first sync on a fresh setup, then every 3 hours on the worker).
 #
-#   ./run.sh                    set up .env.docker, build, start, migrate, seed
+#   ./run.sh                    set up .env.docker, build, start, migrate, seed, sync
 #   ./run.sh seed [--reset-passwords]   re-run only the Plaksha seed
+#   ./run.sh sync               sync applicants from NoPaperForms now
 #   ./run.sh status | logs | down
 #
 # Safe to run repeatedly: existing values in .env.docker are never overwritten,
@@ -19,8 +21,10 @@ BACKEND_ENV="backend/.env"
 # Keys that may be copied from backend/.env when empty in .env.docker.
 # DATABASE_URL / DIRECT_URL / REDIS_URL are deliberately excluded so Docker
 # always uses its own bundled Postgres and Redis.
-IMPORTABLE_KEYS=(GEMINI_API_KEY GROQ_API_KEY RECALL_API_KEY AWS_ACCESS_KEY AWS_SECRET_KEY S3_BUCKET
-  SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS SMTP_FROM_EMAIL)
+IMPORTABLE_KEYS=(GEMINI_API_KEY GEMINI_MODEL GEMINI_EVALUATION_MODEL GROQ_API_KEY RECALL_API_KEY
+  AWS_ACCESS_KEY AWS_SECRET_KEY S3_BUCKET SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS SMTP_FROM_EMAIL
+  NOPAPERFORMS_ACCESS_KEY NOPAPERFORMS_SECRET_KEY NOPAPERFORMS_FORM_ID NOPAPERFORMS_WORKSPACE_SLUG
+  NOPAPERFORMS_SYNC_CRON NOPAPERFORMS_SYNC_TZ)
 REQUIRED_KEYS=(JWT_SECRET AWS_ACCESS_KEY AWS_SECRET_KEY)
 RECOMMENDED_KEYS=(GEMINI_API_KEY S3_BUCKET SETTINGS_ENCRYPTION_KEY SMTP_USER SMTP_PASS)
 WAIT_SECONDS=300
@@ -158,6 +162,27 @@ run_seed() {
   dc exec -T backend node dist/src/scripts/seedPlaksha.js "$@"
 }
 
+# Applicant sync from NoPaperForms. The worker runs the import and its 3-hourly
+# schedule; this only starts a sync (or, with --if-never-synced, the first one).
+sync_enabled() {
+  [[ -n "$(get_env "$ENV_FILE" NOPAPERFORMS_ACCESS_KEY)" && -n "$(get_env "$ENV_FILE" NOPAPERFORMS_SECRET_KEY)" &&
+     -n "$(get_env "$ENV_FILE" NOPAPERFORMS_WORKSPACE_SLUG)" ]]
+}
+
+run_sync() {
+  if ! sync_enabled; then
+    warn "Applicant sync is off: set NOPAPERFORMS_ACCESS_KEY, NOPAPERFORMS_SECRET_KEY and NOPAPERFORMS_WORKSPACE_SLUG in $ENV_FILE"
+    return 0
+  fi
+  info "Applicant sync (NoPaperForms)"
+  dc exec -T backend node dist/src/scripts/syncApplicants.js "$@" | grep -v 'injected env' || warn "Could not start the applicant sync (see ./run.sh logs worker)"
+}
+
+sync_status() {
+  sync_enabled || { echo "  Applicant sync : off (NOPAPERFORMS_* keys not set)"; return 0; }
+  dc exec -T backend node dist/src/scripts/syncApplicants.js --status 2>/dev/null | grep -v 'injected env' | sed 's/^/  /' || true
+}
+
 summary() {
   local frontend_url backend_url
   frontend_url="$(get_env "$ENV_FILE" FRONTEND_URL)"
@@ -174,7 +199,10 @@ $(ok "Everything is running")
   Initial passwords are set by the seed (or SEED_*_PASSWORD in $ENV_FILE).
   Change them after first login.
 
-  ./run.sh status | logs | down
+  Applicant sync (NoPaperForms):
+$(sync_status)
+
+  ./run.sh sync | status | logs | down
 EOF
 }
 
@@ -187,6 +215,7 @@ case $cmd in
     dc up -d --build
     wait_for_backend
     run_seed
+    run_sync --if-never-synced
     wait_for_frontend
     summary
     ;;
@@ -196,9 +225,14 @@ case $cmd in
     [[ -f $ENV_FILE ]] || die "$ENV_FILE not found; run ./run.sh first."
     run_seed "$@"
     ;;
-  status) dc ps -a ;;
+  sync)
+    check_docker
+    [[ -f $ENV_FILE ]] || die "$ENV_FILE not found; run ./run.sh first."
+    run_sync
+    ;;
+  status) dc ps -a; echo; sync_status ;;
   logs)   shift; dc logs -f --tail 100 "$@" ;;
   down)   dc down; ok "Stopped (data volumes kept; 'docker compose --env-file $ENV_FILE down -v' deletes them)" ;;
-  -h|--help|help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' ;;
-  *) die "Unknown command '$cmd'. Use: up | seed | status | logs | down" ;;
+  -h|--help|help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "Unknown command '$cmd'. Use: up | seed | sync | status | logs | down" ;;
 esac

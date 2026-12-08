@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ElementType, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ElementType, type ReactNode } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +17,7 @@ import {
   ChevronUp,
   ClipboardList,
   Trash2,
+  Award,
 } from "lucide-react";
 import {
   deleteCandidate,
@@ -28,32 +29,52 @@ import { sendInterviewBot } from "@/api/ai";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { DataPanel } from "@/components/ui/data-panel";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
-import { StatusLabel } from "@/components/ui/status-label";
+import { ApplicationStatusLabel, StatusLabel } from "@/components/ui/status-label";
 import { candidateMeta } from "@/lib/display";
-import CandidateScoreEvaluation from "@/components/dashboard/CandidateScoreEvaluation";
+import CandidateScoreEvaluation, { groupByTier } from "@/components/dashboard/CandidateScoreEvaluation";
 
 const academicOrder = ["9th", "10th", "11th", "12th"];
-const academicLabel = (standard: string) => standard || "Academic record";
+const academicLabel = (standard: string) => {
+  if (/^\d+(st|nd|rd|th)$/.test(standard)) return `Class ${standard.replace(/(st|nd|rd|th)$/, "")}`;
+  return standard || "Academic record";
+};
 const examLabel = (examName: string) => examName || "Competitive exam";
+const APPLICATION_NUMBER_FIELD = "Application number";
+
+// NoPaperForms sends exam dates as Unix timestamps (seconds, midnight IST).
+const formatExamDate = (value: string | null | undefined) => {
+  const text = value?.trim();
+  if (!text) return null;
+  if (!/^\d{9,11}$/.test(text)) return text;
+  const date = new Date(Number(text) * 1000);
+  return Number.isNaN(date.getTime())
+    ? text
+    : date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+};
 
 function ProfileSection({
   title,
   icon: Icon,
   children,
   className,
+  meta,
 }: {
   title: string;
   icon: ElementType;
   children: ReactNode;
   className?: string;
+  meta?: ReactNode;
 }) {
   return (
     <DataPanel className={className}>
-      <div className="flex items-center gap-2 px-5 py-3.5 border-b border-border">
-        <Icon className="w-4 h-4 text-muted-foreground" strokeWidth={1.5} />
-        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+      <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-border">
+        <div className="flex items-center gap-2 min-w-0">
+          <Icon className="w-4 h-4 text-muted-foreground shrink-0" strokeWidth={1.75} />
+          <h2 className="text-sm font-semibold text-foreground truncate">{title}</h2>
+        </div>
+        {meta ? <div className="text-xs text-muted-foreground shrink-0">{meta}</div> : null}
       </div>
-      <div className="p-5">{children}</div>
+      <div className="p-4">{children}</div>
     </DataPanel>
   );
 }
@@ -62,14 +83,18 @@ function EmptyText({ children }: { children: ReactNode }) {
   return <p className="text-sm text-muted-foreground">{children}</p>;
 }
 
+function SubHeading({ children }: { children: ReactNode }) {
+  return <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-2">{children}</h3>;
+}
+
 function BulletList({ items, empty }: { items: string[]; empty: string }) {
   if (!items.length) return <EmptyText>{empty}</EmptyText>;
 
   return (
-    <ul className="space-y-2">
+    <ul className="space-y-1.5">
       {items.map((item, index) => (
-        <li key={`${item}-${index}`} className="text-sm text-foreground flex items-start gap-2.5">
-          <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-muted-foreground/50 shrink-0" />
+        <li key={`${item}-${index}`} className="text-sm text-foreground/90 leading-relaxed flex items-start gap-2.5">
+          <span className="mt-2 h-1 w-1 rounded-full bg-muted-foreground/60 shrink-0" />
           <span>{item}</span>
         </li>
       ))}
@@ -77,30 +102,244 @@ function BulletList({ items, empty }: { items: string[]; empty: string }) {
   );
 }
 
+/** Text clamped to a few lines; the toggle only appears when it actually overflows. */
+function ExpandableText({
+  text,
+  lines = 3,
+  moreLabel = "Show more",
+  className = "",
+}: {
+  text: string;
+  lines?: 3 | 6;
+  moreLabel?: string;
+  className?: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  const ref = useRef<HTMLParagraphElement>(null);
+  const clamp = lines === 6 ? "line-clamp-6" : "line-clamp-3";
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || expanded) return;
+    const measure = () => setOverflows(element.scrollHeight - element.clientHeight > 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [text, expanded]);
+
+  return (
+    <div>
+      <p ref={ref} className={`whitespace-pre-wrap break-words ${className} ${expanded ? "" : clamp}`}>{text}</p>
+      {overflows || expanded ? (
+        <button
+          type="button"
+          onClick={() => setExpanded((value) => !value)}
+          className="mt-1 text-xs font-medium text-primary hover:underline"
+        >
+          {expanded ? "Show less" : moreLabel}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+type ActivityItem = { key: string; name: string; category?: string; details: string[]; achievement?: string };
+
+/**
+ * Applications store each activity as "Category: Name · Participation: X · Years: Y"
+ * and each achievement as "Name: text". Pair them so every activity shows its
+ * achievement once, instead of two lists that repeat each other.
+ */
+function buildActivityItems(activities: string[], achievements: string[]): ActivityItem[] {
+  const remaining = [...achievements];
+  const items: ActivityItem[] = activities.map((raw, index) => {
+    const [head, ...rest] = raw.split(" · ");
+    const categoryMatch = /^([A-Za-z][A-Za-z -]{1,24}):\s+(.+)$/.exec(head);
+    const category = categoryMatch?.[1];
+    const name = (categoryMatch?.[2] ?? head).trim();
+    const details = rest.map((part) => {
+      const [label, ...valueParts] = part.split(": ");
+      const value = valueParts.join(": ").trim();
+      if (!value) return part.trim();
+      if (label === "Participation") return value;
+      if (label === "Years") return /^\d+$/.test(value) ? `${value} ${value === "1" ? "year" : "years"}` : `${value} years`;
+      return `${label}: ${value}`;
+    });
+    const matchIndex = remaining.findIndex((achievement) => achievement.startsWith(`${name}: `));
+    const achievement = matchIndex === -1 ? undefined : remaining.splice(matchIndex, 1)[0].slice(name.length + 2).trim();
+    return { key: `a-${index}`, name, category, details, achievement };
+  });
+  for (const [index, achievement] of remaining.entries()) {
+    items.push({ key: `x-${index}`, name: "", details: [], achievement });
+  }
+  return items;
+}
+
+function ActivitiesSection({ activities, achievements }: { activities: string[]; achievements: string[] }) {
+  const items = useMemo(() => buildActivityItems(activities, achievements), [activities, achievements]);
+  return (
+    <ProfileSection
+      title="Activities & achievements"
+      icon={Trophy}
+      meta={activities.length ? `${activities.length} ${activities.length === 1 ? "activity" : "activities"}` : undefined}
+    >
+      {items.length === 0 ? (
+        <EmptyText>No activities or achievements listed.</EmptyText>
+      ) : (
+        <ul className="divide-y divide-border/70 -my-2">
+          {items.map((item) => (
+            <li key={item.key} className="py-3">
+              {item.name ? (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <p className="text-sm font-medium text-foreground">{item.name}</p>
+                  {item.category ? (
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                      {item.category}
+                    </span>
+                  ) : null}
+                  {item.details.length ? (
+                    <span className="text-xs text-muted-foreground">{item.details.join(" · ")}</span>
+                  ) : null}
+                </div>
+              ) : null}
+              {item.achievement ? (
+                <div className={item.name ? "mt-1" : ""}>
+                  <ExpandableText text={item.achievement} className="text-sm text-foreground/75 leading-relaxed" />
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </ProfileSection>
+  );
+}
+
+type ActivityRubric = NonNullable<CandidateAiSummary["activityRubric"]>;
+
+/** ECA/CCA rubric score: each domain is its highest tier, total out of 15. */
+function ActivityScoreSection({ rubric }: { rubric: ActivityRubric | undefined }) {
+  if (!rubric) {
+    return (
+      <ProfileSection title="ECA / CCA score" icon={Award}>
+        <EmptyText>Click Evaluate score for ECA / CCA.</EmptyText>
+      </ProfileSection>
+    );
+  }
+  const domains = [
+    { label: "ECA", domain: rubric.eca },
+    { label: "CCA", domain: rubric.cca },
+  ] as const;
+  return (
+    <ProfileSection
+      title="ECA / CCA score"
+      icon={Award}
+      meta={<span className="text-sm font-semibold text-foreground tabular-nums">{rubric.total.score}/{rubric.total.maximum}</span>}
+    >
+      <div className="space-y-4">
+        {domains.map(({ label, domain }) => {
+          const tiers = groupByTier(domain);
+          return (
+            <div key={label}>
+              <div className="flex items-baseline justify-between gap-2">
+                <SubHeading>{label === "ECA" ? "Extracurricular" : "Co-curricular"}</SubHeading>
+                <span className="text-sm font-semibold tabular-nums">
+                  {domain.score}<span className="text-xs font-medium text-muted-foreground">/{domain.maximum}</span>
+                </span>
+              </div>
+              {tiers.length === 0 ? (
+                <EmptyText>No achievements meet a {label} tier.</EmptyText>
+              ) : (
+                <ul className="space-y-2">
+                  {tiers.map(([tier, ratings], index) => (
+                    <li key={tier} className="flex gap-2.5">
+                      <span
+                        className={`mt-0.5 inline-flex h-5 min-w-9 shrink-0 items-center justify-center rounded-md px-1.5 text-[11px] font-semibold tabular-nums ${
+                          index === 0 ? "bg-foreground text-background" : "bg-muted text-muted-foreground"
+                        }`}
+                        title={index === 0 ? "Counts toward the score" : "Listed for reference"}
+                      >
+                        {label} {tier}
+                      </span>
+                      <ul className="min-w-0 space-y-0.5">
+                        {ratings.map((rating, ratingIndex) => (
+                          <li key={`${rating.criterionId}:${ratingIndex}`} className="text-sm leading-snug text-foreground/90">
+                            {rating.title}
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          Highest tier counts in each domain. Open Evaluate score for reasons and cited evidence.
+        </p>
+      </div>
+    </ProfileSection>
+  );
+}
+
 function CandidateSummarySection({ candidate }: { candidate: CandidateDetailResponse["candidate"] }) {
   const summary = candidate.aiSummary;
   const insights = summary?.keyInsights.length ? summary.keyInsights : candidate.strengths;
   const growth = summary?.growthAreas.length ? summary.growthAreas : candidate.growthAreas;
+  const text = summary?.summary || candidate.summary;
 
   return (
     <ProfileSection title="AI summary" icon={Sparkles}>
-      <p className="text-sm text-foreground/80 leading-relaxed">
-        {summary?.summary || candidate.summary || "Use Evaluate score to generate an AI summary from the application."}
-      </p>
-      {summary?.summary || candidate.summary || insights.length || growth.length ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mt-5">
-          <div>
-            <h4 className="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-2">Key insights</h4>
-            <BulletList items={insights} empty="No insights yet." />
-          </div>
-          <div>
-            <h4 className="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-2">Growth areas</h4>
-            <BulletList items={growth} empty="No growth areas yet." />
-          </div>
+      {text ? (
+        <p className="text-sm text-foreground/85 leading-relaxed">{text}</p>
+      ) : (
+        <EmptyText>Run Evaluate score to generate a summary from the application.</EmptyText>
+      )}
+      {insights.length ? (
+        <div className="mt-4">
+          <SubHeading>Key insights</SubHeading>
+          <BulletList items={insights} empty="" />
+        </div>
+      ) : null}
+      {growth.length ? (
+        <div className="mt-4">
+          <SubHeading>Growth areas</SubHeading>
+          <BulletList items={growth} empty="" />
         </div>
       ) : null}
     </ProfileSection>
   );
+}
+
+// Class 9 has no overall score on the application form, only per-subject
+// marks, so the card shows total obtained / total maximum over the subjects
+// that have numeric marks.
+const numericMark = (value: string) => {
+  const text = value.trim();
+  return /^\d+(?:\.\d+)?$/.test(text) ? Number(text) : null;
+};
+
+function percentageFromSubjects(subjects: { maximumMarksOrGrade: string; obtainedMarksOrGrade: string }[]) {
+  let obtained = 0;
+  let maximum = 0;
+  let used = 0;
+  let total = 0;
+  for (const subject of subjects) {
+    if (!subject.maximumMarksOrGrade.trim() && !subject.obtainedMarksOrGrade.trim()) continue;
+    total += 1;
+    const max = numericMark(subject.maximumMarksOrGrade);
+    const got = numericMark(subject.obtainedMarksOrGrade);
+    if (max === null || got === null || max <= 0 || got > max) continue;
+    obtained += got;
+    maximum += max;
+    used += 1;
+  }
+  // All zeros means placeholder entries, not real marks.
+  if (!used || obtained === 0) return null;
+  return { percentage: Math.round((obtained / maximum) * 10_000) / 100, used, total };
 }
 
 export default function CandidateProfilePage() {
@@ -221,41 +460,61 @@ export default function CandidateProfilePage() {
   }
 
   const meta = candidateMeta(candidate.degree, candidate.board);
-  const selectedRecord = selectedAcademicId === undefined
-    ? academicRecords.find((record) => record.standard === "9th" && record.subjects.length > 0)
+  const applicationNumber = candidate.parsedFields?.find((field) => field.field === APPLICATION_NUMBER_FIELD)?.value;
+  const headerFacts = [
+    applicationNumber ? `Application ID ${applicationNumber}` : null,
+    meta || null,
+    candidate.gpa ? `GPA ${candidate.gpa}` : null,
+  ].filter(Boolean);
+  const selectedRecord = selectedAcademicId == null
+    ? undefined
     : academicRecords.find((record) => record.id === selectedAcademicId);
+  const essays = candidate.essays ?? [];
 
   return (
-    <div className="space-y-5 fade-in">
-      <Button variant="ghost" size="sm" onClick={() => router.push("/candidates")} className="gap-1.5 text-muted-foreground -ml-2">
-        <ArrowLeft className="w-4 h-4" /> Back to applicants
-      </Button>
+    <div className="mx-auto w-full max-w-7xl space-y-4 fade-in">
+      <button
+        type="button"
+        onClick={() => router.push("/candidates")}
+        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+      >
+        <ArrowLeft className="w-4 h-4" /> Applicants
+      </button>
 
+      {/* Header: identity, key facts and actions */}
       <DataPanel>
-        <div className="p-5 flex flex-col gap-5">
-          <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
-            <div className="flex items-start gap-4 min-w-0">
-              <InitialsAvatar name={candidate.name} size="md" className="h-12 w-12 text-sm" />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <h1 className="text-xl font-semibold tracking-tight text-foreground">{candidate.name}</h1>
-                  <StatusLabel status={candidate.status} />
-                  {candidate.applicationStatus ? (
-                    <span className="text-xs text-muted-foreground">Application {candidate.applicationStatus}</span>
-                  ) : null}
-                </div>
-                <p className="text-sm text-muted-foreground mt-1">
-                  {[meta, candidate.gpa ? `GPA ${candidate.gpa}` : null].filter(Boolean).join(" · ") || "Profile details unavailable"}
-                </p>
-                <p className="text-sm text-muted-foreground mt-0.5">{candidate.email}</p>
+        <div className="p-4 sm:p-5">
+          <div className="flex items-start gap-4 min-w-0">
+            <InitialsAvatar name={candidate.name} size="md" className="h-12 w-12 text-sm shrink-0" />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <h1 className="text-xl font-semibold tracking-tight text-foreground">{candidate.name}</h1>
+                <StatusLabel status={candidate.status} />
+                {candidate.applicationStatus ? <ApplicationStatusLabel status={candidate.applicationStatus} /> : null}
+                {candidate.shortlisted ? (
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:ring-emerald-500/30">
+                    Shortlisted
+                  </span>
+                ) : null}
               </div>
+              <p className="mt-1 text-sm text-muted-foreground break-words">
+                {[...headerFacts, candidate.email].join(" · ")}
+              </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2 pt-4 border-t border-border">
+          <div className="mt-4 pt-4 border-t border-border flex flex-wrap items-center gap-2">
             <Button onClick={() => router.push(`/candidate/${id}/questions?generate=1`)} className="gap-1.5">
               <MessageSquare className="w-4 h-4" /> Generate questions
             </Button>
+            <CandidateScoreEvaluation
+              key={`${candidate.workspaceId}:${candidate.id}`}
+              candidateId={candidate.id}
+              workspaceId={candidate.workspaceId}
+              candidateName={candidate.name}
+              savedRubric={candidate.aiSummary?.activityRubric}
+              onSummary={handleEvaluationSummary}
+            />
             <Button
               variant="outline"
               onClick={() => {
@@ -267,244 +526,260 @@ export default function CandidateProfilePage() {
             >
               <Sparkles className="w-4 h-4" /> Send bot
             </Button>
-            <CandidateScoreEvaluation
-              key={`${candidate.workspaceId}:${candidate.id}`}
-              candidateId={candidate.id}
-              workspaceId={candidate.workspaceId}
-              candidateName={candidate.name}
-              savedRubric={candidate.aiSummary?.activityRubric}
-              onSummary={handleEvaluationSummary}
-            />
             <Button variant="outline" onClick={() => router.push(`/candidate/${id}/analysis`)} className="gap-1.5">
               <ClipboardList className="w-4 h-4" /> Interview analysis
             </Button>
-            <Button variant="ghost" onClick={() => router.push(`/candidate/${id}/history`)} className="gap-1.5">
-              <History className="w-4 h-4" /> History
-            </Button>
-            <Button variant="ghost" onClick={() => router.push("/export")} className="gap-1.5">
-              <FileDown className="w-4 h-4" /> Export
-            </Button>
-            {canDelete ? (
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setDeleteError("");
-                  setShowDeleteModal(true);
-                }}
-                className="gap-1.5 text-red-600 hover:text-red-700 hover:bg-red-500/10 dark:text-red-400 sm:ml-auto"
-              >
-                <Trash2 className="w-4 h-4" /> Delete
+            <div className="flex items-center gap-1 sm:ml-auto">
+              <Button variant="ghost" onClick={() => router.push(`/candidate/${id}/history`)} className="gap-1.5 text-muted-foreground">
+                <History className="w-4 h-4" /> History
               </Button>
-            ) : null}
+              <Button variant="ghost" onClick={() => router.push("/export")} className="gap-1.5 text-muted-foreground">
+                <FileDown className="w-4 h-4" /> Export
+              </Button>
+              {canDelete ? (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setDeleteError("");
+                    setShowDeleteModal(true);
+                  }}
+                  className="gap-1.5 text-red-600 hover:text-red-700 hover:bg-red-500/10 dark:text-red-400"
+                >
+                  <Trash2 className="w-4 h-4" /> Delete
+                </Button>
+              ) : null}
+            </div>
           </div>
         </div>
       </DataPanel>
 
       {candidate.applicationStatus === "pending" ? (
-        <p className="text-sm text-muted-foreground">
-          This application is pending in NoPaperForms. Some profile sections may still be empty.
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+          This application is still pending in NoPaperForms, so some sections may be empty.
         </p>
       ) : null}
 
-      <ProfileSection title="Academic performance" icon={GraduationCap}>
-        {academicRecords.length === 0 ? (
-          <EmptyText>No academic records found.</EmptyText>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-            {academicRecords.map((record) => {
-              const isSelected = selectedRecord?.id === record.id;
-              const hasAggregate = Boolean(record.obtainedPercentageOrCgpa);
-              const subjectCount = record.subjects.length;
-              return (
-                <button
-                  key={record.id}
-                  type="button"
-                  aria-expanded={isSelected}
-                  onClick={() => setSelectedAcademicId(isSelected ? null : record.id)}
-                  className={`rounded-xl bg-muted p-4 text-left transition-colors ${
-                    isSelected ? "ring-1 ring-border" : "hover:bg-background/50"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-muted-foreground">{academicLabel(record.standard)}</p>
-                    {isSelected ? (
-                      <ChevronUp className="w-4 h-4 text-muted-foreground" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4 text-muted-foreground" />
-                    )}
-                  </div>
-                  <p className="text-2xl font-semibold tracking-tight text-foreground mt-3">
-                    {hasAggregate ? record.obtainedPercentageOrCgpa : subjectCount || "—"}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {!hasAggregate && subjectCount > 0
-                      ? (subjectCount === 1 ? "Subject" : "Subjects")
-                      : record.markingScheme || "Score"}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {selectedRecord ? (
-          <div className="mt-4 rounded-xl bg-muted p-4">
-            <div className="flex items-start justify-between gap-3 mb-3">
-              <div>
-                <p className="text-sm font-semibold text-foreground">
-                  {academicLabel(selectedRecord.standard)}
-                  {selectedRecord.schoolName ? ` · ${selectedRecord.schoolName}` : ""}
-                </p>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {[selectedRecord.board, selectedRecord.yearOfPassing, selectedRecord.markingScheme]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedAcademicId(null)}
-                className="text-xs text-muted-foreground hover:text-foreground"
-              >
-                Close
-              </button>
-            </div>
-            {selectedRecord.subjects.length === 0 ? (
-              <EmptyText>No subject breakdown available.</EmptyText>
+      {/* Main column (academics, activities, essays) + side column (summary, exams, skills).
+          Columns stack independently, so short cards are never stretched. */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
+        <div className="xl:col-span-2 space-y-4 min-w-0">
+          <ProfileSection title="Academic performance" icon={GraduationCap}>
+            {academicRecords.length === 0 ? (
+              <EmptyText>No academic records found.</EmptyText>
             ) : (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                    <th className="pb-2 font-medium w-10">#</th>
-                    <th className="pb-2 font-medium">Subject</th>
-                    <th className="pb-2 font-medium">Maximum</th>
-                    <th className="pb-2 font-medium">Obtained</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {selectedRecord.subjects.map((subject, index) => (
-                    <tr key={subject.id} className="border-t border-border/70">
-                      <td className="py-2 text-muted-foreground">{index + 1}</td>
-                      <td className="py-2 text-foreground">{subject.subject}</td>
-                      <td className="py-2 text-muted-foreground">{subject.maximumMarksOrGrade}</td>
-                      <td className="py-2 text-foreground font-medium">{subject.obtainedMarksOrGrade}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        ) : null}
-      </ProfileSection>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <ProfileSection title="Competitive exams" icon={ClipboardList}>
-          {candidate.competitiveExams.length === 0 ? (
-            <EmptyText>No competitive exam records found.</EmptyText>
-          ) : (
-            <div className="space-y-3">
-              {candidate.competitiveExams.map((exam) => {
-                const isExpanded = expandedExamIds.includes(exam.id);
-                return (
-                  <div key={exam.id} className="rounded-xl bg-muted overflow-hidden">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+                {academicRecords.map((record) => {
+                  const isSelected = selectedRecord?.id === record.id;
+                  const hasAggregate = Boolean(record.obtainedPercentageOrCgpa);
+                  const calculated = hasAggregate ? null : percentageFromSubjects(record.subjects);
+                  const hasGrades = record.subjects.some((subject) => subject.obtainedMarksOrGrade.trim());
+                  const value = hasAggregate
+                    ? record.obtainedPercentageOrCgpa
+                    : calculated ? `${calculated.percentage}%` : "—";
+                  const caption = hasAggregate
+                    ? record.markingScheme || "Score"
+                    : calculated
+                      ? calculated.used === calculated.total
+                        ? "From subject marks"
+                        : `From ${calculated.used} of ${calculated.total} subjects`
+                      : hasGrades ? "Grades only" : "Not reported";
+                  return (
                     <button
+                      key={record.id}
                       type="button"
-                      onClick={() => toggleExamRecord(exam.id)}
-                      className="w-full p-4 text-left flex items-start justify-between gap-3"
+                      aria-expanded={isSelected}
+                      disabled={record.subjects.length === 0}
+                      onClick={() => setSelectedAcademicId(isSelected ? null : record.id)}
+                      className={`group rounded-xl border p-3 text-left transition-colors disabled:cursor-default ${
+                        isSelected
+                          ? "border-foreground/20 bg-background"
+                          : "border-transparent bg-muted enabled:hover:border-border"
+                      }`}
                     >
-                      <div>
-                        <p className="text-xs text-muted-foreground">{examLabel(exam.examName)}</p>
-                        <p className="text-lg font-semibold text-foreground mt-1">{exam.totalScore || "—"}</p>
-                        <p className="text-xs text-muted-foreground mt-1">{exam.status || "Status unavailable"}</p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-medium text-muted-foreground">{academicLabel(record.standard)}</p>
+                        {record.subjects.length ? (
+                          isSelected ? (
+                            <ChevronUp className="w-3.5 h-3.5 text-muted-foreground" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5 text-muted-foreground opacity-60 group-hover:opacity-100" />
+                          )
+                        ) : null}
                       </div>
-                      {isExpanded ? (
-                        <ChevronUp className="w-4 h-4 text-muted-foreground mt-0.5" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4 text-muted-foreground mt-0.5" />
-                      )}
+                      <p
+                        title={value}
+                        className={`mt-1.5 font-semibold tracking-tight text-foreground line-clamp-2 break-words ${
+                          value.length > 16 ? "text-sm leading-snug" : "text-xl"
+                        }`}
+                      >
+                        {value}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground truncate">{caption}</p>
                     </button>
-                    {isExpanded ? (
-                      <div className="px-4 pb-4 space-y-3">
-                        <div className="grid grid-cols-2 gap-3 text-sm">
-                          {[
-                            ["Status", exam.status],
-                            ["Result", exam.result],
-                            ["Test date", exam.testDate],
-                            ["Roll number", exam.rollNumber],
-                          ].map(([label, value]) => (
-                            <div key={label}>
-                              <p className="text-xs text-muted-foreground">{label}</p>
-                              <p className="mt-0.5 text-foreground">{value || "—"}</p>
+                  );
+                })}
+              </div>
+            )}
+
+            {selectedRecord ? (
+              <div className="mt-3 rounded-xl border border-border">
+                <div className="flex items-start justify-between gap-3 px-3 py-2.5 border-b border-border">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">
+                      {academicLabel(selectedRecord.standard)}
+                      {selectedRecord.schoolName ? ` · ${selectedRecord.schoolName}` : ""}
+                    </p>
+                    {[selectedRecord.board, selectedRecord.yearOfPassing, selectedRecord.markingScheme].some(Boolean) ? (
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {[selectedRecord.board, selectedRecord.yearOfPassing, selectedRecord.markingScheme].filter(Boolean).join(" · ")}
+                      </p>
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAcademicId(null)}
+                    className="text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    Close
+                  </button>
+                </div>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                      <th className="px-3 py-2 font-medium">Subject</th>
+                      <th className="px-3 py-2 font-medium text-right w-28">Obtained</th>
+                      <th className="px-3 py-2 font-medium text-right w-28">Maximum</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedRecord.subjects.map((subject) => (
+                      <tr key={subject.id} className="border-t border-border/70">
+                        <td className="px-3 py-1.5 text-foreground">{subject.subject}</td>
+                        <td className="px-3 py-1.5 text-right font-medium text-foreground tabular-nums">{subject.obtainedMarksOrGrade || "—"}</td>
+                        <td className="px-3 py-1.5 text-right text-muted-foreground tabular-nums">{subject.maximumMarksOrGrade || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </ProfileSection>
+
+          <ActivitiesSection activities={candidate.activities} achievements={candidate.achievements} />
+
+          <ProfileSection
+            title="Essays & written responses"
+            icon={BookOpen}
+            meta={essays.length ? `${essays.length} ${essays.length === 1 ? "response" : "responses"}` : undefined}
+          >
+            {essays.length === 0 ? (
+              <EmptyText>No essays found.</EmptyText>
+            ) : (
+              <div className="divide-y divide-border/70 -my-2">
+                {essays.map((essay) => {
+                  const words = essay.content.trim().split(/\s+/).filter(Boolean).length;
+                  return (
+                    <article key={essay.id || essay.title} className="py-3">
+                      <div className="flex items-baseline justify-between gap-3 mb-1.5">
+                        <h3 className="text-sm font-semibold text-foreground">{essay.title}</h3>
+                        <span className="text-[11px] text-muted-foreground shrink-0">{words} words</span>
+                      </div>
+                      <div className="max-w-[75ch]">
+                        <ExpandableText
+                          text={essay.content}
+                          lines={6}
+                          moreLabel="Read full response"
+                          className="text-sm text-foreground/85 leading-relaxed"
+                        />
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </ProfileSection>
+        </div>
+
+        <div className="space-y-4 min-w-0">
+          <ActivityScoreSection rubric={candidate.aiSummary?.activityRubric} />
+          <CandidateSummarySection candidate={candidate} />
+
+          <ProfileSection title="Competitive exams" icon={ClipboardList}>
+            {candidate.competitiveExams.length === 0 ? (
+              <EmptyText>No competitive exams reported.</EmptyText>
+            ) : (
+              <ul className="divide-y divide-border/70 -my-2">
+                {candidate.competitiveExams.map((exam) => {
+                  const isExpanded = expandedExamIds.includes(exam.id);
+                  const facts = [
+                    exam.rankOrPercentile ? `Rank/percentile ${exam.rankOrPercentile}` : null,
+                    formatExamDate(exam.testDate),
+                    exam.status || null,
+                    exam.result || null,
+                  ].filter(Boolean);
+                  const hasDetails = exam.sectionScores.length > 0 || Boolean(exam.rollNumber);
+                  return (
+                    <li key={exam.id} className="py-2.5">
+                      <button
+                        type="button"
+                        disabled={!hasDetails}
+                        aria-expanded={hasDetails ? isExpanded : undefined}
+                        onClick={() => toggleExamRecord(exam.id)}
+                        className="w-full flex items-start justify-between gap-3 text-left disabled:cursor-default"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm text-foreground truncate">{examLabel(exam.examName)}</p>
+                          {facts.length ? <p className="text-xs text-muted-foreground mt-0.5">{facts.join(" · ")}</p> : null}
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-base font-semibold text-foreground tabular-nums">{exam.totalScore || "—"}</span>
+                          {hasDetails ? (
+                            isExpanded ? (
+                              <ChevronUp className="w-3.5 h-3.5 text-muted-foreground" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />
+                            )
+                          ) : null}
+                        </div>
+                      </button>
+                      {isExpanded && hasDetails ? (
+                        <div className="mt-2 rounded-lg bg-muted px-3 py-2 text-sm space-y-1">
+                          {exam.rollNumber ? (
+                            <p className="text-xs text-muted-foreground">Roll number {exam.rollNumber}</p>
+                          ) : null}
+                          {exam.sectionScores.map((section) => (
+                            <div key={section.id} className="flex items-center justify-between gap-3">
+                              <span className="text-foreground/85">{section.section}</span>
+                              <span className="font-medium text-foreground tabular-nums">{section.score}</span>
                             </div>
                           ))}
                         </div>
-                        {exam.sectionScores.length > 0 ? (
-                          <table className="w-full text-sm">
-                            <thead>
-                              <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                                <th className="pb-2 font-medium">Section</th>
-                                <th className="pb-2 font-medium">Score</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {exam.sectionScores.map((section) => (
-                                <tr key={section.id} className="border-t border-border/70">
-                                  <td className="py-2 text-foreground">{section.section}</td>
-                                  <td className="py-2 text-foreground">{section.score}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </ProfileSection>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </ProfileSection>
 
-        <CandidateSummarySection candidate={candidate} />
-
-        <ProfileSection title="Activities & leadership" icon={Trophy}>
-          <BulletList items={candidate.activities} empty="No activities listed." />
-          <h4 className="text-xs font-medium uppercase tracking-wider text-muted-foreground mt-5 mb-2">Achievements</h4>
-          <BulletList items={candidate.achievements} empty="No achievements listed." />
-        </ProfileSection>
-
-        <ProfileSection title={candidate.applicationStatus ? "Technical background" : "Technical skills"} icon={Code2}>
-          {candidate.skills.length === 0 ? (
-            <EmptyText>{candidate.applicationStatus ? "No technical coursework or activities reported." : "No skills listed."}</EmptyText>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {candidate.skills.map((skill) => (
-                <span
-                  key={skill}
-                  className="inline-flex items-center rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground"
-                >
-                  {skill}
-                </span>
-              ))}
-            </div>
-          )}
-        </ProfileSection>
-      </div>
-
-      <ProfileSection title="Essays & key themes" icon={BookOpen}>
-        {(candidate.essays ?? []).length === 0 ? (
-          <EmptyText>No essays found.</EmptyText>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            {(candidate.essays ?? []).map((essay) => (
-              <div key={essay.id || essay.title} className="rounded-xl bg-muted p-4">
-                <p className="text-sm font-semibold text-foreground mb-2">{essay.title}</p>
-                <p className="text-sm text-foreground/80 leading-relaxed whitespace-pre-wrap break-words">{essay.content}</p>
+          <ProfileSection title={candidate.applicationStatus ? "Technical background" : "Technical skills"} icon={Code2}>
+            {candidate.skills.length === 0 ? (
+              <EmptyText>{candidate.applicationStatus ? "No technical coursework or activities reported." : "No skills listed."}</EmptyText>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {candidate.skills.map((skill) => (
+                  <span
+                    key={skill}
+                    className="inline-flex items-center rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground/85"
+                  >
+                    {skill}
+                  </span>
+                ))}
               </div>
-            ))}
-          </div>
-        )}
-      </ProfileSection>
+            )}
+          </ProfileSection>
+        </div>
+      </div>
 
       {showDeleteModal ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

@@ -29,6 +29,10 @@ function getConfig() {
     : null;
 }
 
+export function getNoPaperFormsWorkspaceSlug(): string | null {
+  return getConfig()?.workspaceSlug ?? null;
+}
+
 export function canImportNoPaperForms(workspaceSlug: string): boolean {
   return getConfig()?.workspaceSlug === workspaceSlug;
 }
@@ -161,8 +165,43 @@ async function fetchPage(read: ReadNoPaperForms, filter: ApplicationImportFilter
   return { records: list, nextToken: nextToken || null };
 }
 
-async function fetchApplications(read: ReadNoPaperForms, records: unknown[], filter: ApplicationImportFilter) {
-  const rows = records.map(asObject).filter((row) => row !== undefined);
+const rowHash = (row: Record<string, unknown>) => createHash('sha256').update(JSON.stringify(row)).digest('hex');
+
+/**
+ * Submitted applications can't be edited by applicants, so if the raw row
+ * (which includes the written-answer reference ids) is identical to last
+ * sync, nothing about the application has changed. Those rows are dropped
+ * before their written answers are downloaded, which is most of a sync's
+ * NoPaperForms requests. Pending applications are always re-read.
+ */
+async function dropUnchangedSubmittedRows(
+  workspaceId: number,
+  formId: number,
+  records: unknown[],
+  filter: ApplicationImportFilter,
+) {
+  const rows = records.map(asObject).filter((row) => row !== undefined)
+    .map((row) => ({ row, leadId: String(row.lead_id ?? '').trim(), hash: rowHash(row) }));
+  if (filter === 'pending') return { rows, unchangedRows: 0 };
+  const existing = await prisma.candidate.findMany({
+    where: { workspaceId, nopaperformsFormId: formId, nopaperformsLeadId: { in: rows.map(({ leadId }) => leadId).filter(Boolean) } },
+    select: { nopaperformsLeadId: true, nopaperformsRowHash: true, applicationStatus: true, isDeleted: true },
+  });
+  const unchanged = new Set(existing
+    .filter((candidate) => !candidate.isDeleted && candidate.applicationStatus === 'completed' && candidate.nopaperformsRowHash)
+    .map((candidate) => `${candidate.nopaperformsLeadId}:${candidate.nopaperformsRowHash}`));
+  const kept = rows.filter(({ row, leadId, hash }) =>
+    !(String(row.form_status ?? '').trim().toLowerCase() === 'complete' && unchanged.has(`${leadId}:${hash}`)));
+  return { rows: kept, unchangedRows: rows.length - kept.length };
+}
+
+async function fetchApplications(
+  read: ReadNoPaperForms,
+  entries: Awaited<ReturnType<typeof dropUnchangedSubmittedRows>>['rows'],
+  filter: ApplicationImportFilter,
+) {
+  const rows = entries.map(({ row }) => row);
+  const rowHashes = new Map(entries.map(({ row, hash }) => [row, hash]));
   const references = [...new Set(rows.flatMap(getNoPaperFormsParagraphReferences))];
   const paragraphs = new Map<string, string>();
   for (let index = 0; index < references.length; index += PARAGRAPH_BATCH_SIZE) {
@@ -178,11 +217,11 @@ async function fetchApplications(read: ReadNoPaperForms, records: unknown[], fil
       throw new NoPaperFormsReadError('NoPaperForms did not return all requested written responses.', 0, true);
     }
   }
-  const applications = new Map<string, NonNullable<ReturnType<typeof parseNoPaperFormsApplication>>>();
+  const applications = new Map<string, NonNullable<ReturnType<typeof parseNoPaperFormsApplication>> & { rowHash: string }>();
   for (const row of rows) {
     const parsed = parseNoPaperFormsApplication(row, paragraphs);
     if (parsed && (filter === 'all' || parsed.applicationStatus === filter)) {
-      applications.set(parsed.leadId, parsed);
+      applications.set(parsed.leadId, { ...parsed, rowHash: rowHashes.get(row)! });
     }
   }
   return applications;
@@ -195,6 +234,7 @@ async function savePage(
   nextToken: string | null,
   nextHash: string | null,
   applications: Awaited<ReturnType<typeof fetchApplications>>,
+  unchangedRows: number,
   signal: AbortSignal,
 ) {
   const { workspaceId } = checkpoint;
@@ -204,13 +244,15 @@ async function savePage(
     if (!matchesCheckpoint(current, checkpoint)) return;
     signal.throwIfAborted();
 
-    const result = { created: 0, updated: 0, unchanged: 0, skipped: fetched - applications.size };
+    const result = { created: 0, updated: 0, unchanged: unchangedRows, skipped: fetched - unchangedRows - applications.size };
     const existingCandidates = await tx.candidate.findMany({
       where: { workspaceId, nopaperformsFormId: formId, nopaperformsLeadId: { in: [...applications.keys()] } },
-      select: { id: true, nopaperformsLeadId: true, isDeleted: true, nopaperformsHash: true },
+      select: {
+        id: true, nopaperformsLeadId: true, isDeleted: true, nopaperformsHash: true, nopaperformsRowHash: true, shortlisted: true,
+      },
     });
     const existingByLead = new Map(existingCandidates.map((candidate) => [candidate.nopaperformsLeadId, candidate]));
-    for (const { leadId, applicationStatus, parsed, identity } of applications.values()) {
+    for (const { leadId, applicationStatus, shortlisted, rowHash: nopaperformsRowHash, parsed, identity } of applications.values()) {
       const source = { workspaceId, nopaperformsFormId: formId, nopaperformsLeadId: leadId };
       const hash = createHash('sha256').update(JSON.stringify({ applicationStatus, parsed })).digest('hex');
       const existing = existingByLead.get(leadId);
@@ -218,12 +260,19 @@ async function savePage(
         result.skipped += 1;
         continue;
       }
+      // Shortlisting is kept out of the hash so a change to it alone doesn't
+      // rewrite the application (and clear its AI summary).
       if (existing?.nopaperformsHash === hash) {
-        result.unchanged += 1;
+        if (existing.shortlisted !== shortlisted || existing.nopaperformsRowHash !== nopaperformsRowHash) {
+          await tx.candidate.update({
+            where: { id: existing.id }, data: { shortlisted, nopaperformsRowHash }, select: { id: true },
+          });
+        }
+        result[existing.shortlisted === shortlisted ? 'unchanged' : 'updated'] += 1;
         continue;
       }
       const candidate = buildParsedCandidateData(parsed, identity);
-      const sourceData = { applicationStatus, nopaperformsHash: hash };
+      const sourceData = { applicationStatus, shortlisted, nopaperformsHash: hash, nopaperformsRowHash };
       if (!existing) {
         await tx.candidate.create({ data: { ...candidate, ...source, ...sourceData }, select: { id: true } });
         result.created += 1;
@@ -306,7 +355,10 @@ export async function runNoPaperFormsImport(
     if (nextHash && checkpoint.cursorHashes.includes(nextHash)) {
       throw new NoPaperFormsReadError('NoPaperForms returned a repeated page token.', 0, false);
     }
-    const applications = await fetchApplications(read, page.records, filter);
-    await savePage(checkpoint, config.formId, page.records.length, page.nextToken, nextHash, applications, signal);
+    const { rows, unchangedRows } = await dropUnchangedSubmittedRows(workspaceId, config.formId, page.records, filter);
+    const applications = await fetchApplications(read, rows, filter);
+    await savePage(
+      checkpoint, config.formId, page.records.length, page.nextToken, nextHash, applications, unchangedRows, signal,
+    );
   }
 }

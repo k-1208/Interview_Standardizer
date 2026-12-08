@@ -3,6 +3,7 @@ import dotenv from "dotenv";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
+import compression from "compression";
 import authRoutes from "./routes/auth.routes.js";
 import uploadRoutes from "./routes/upload.routes.js";
 import aiRoutes from "./routes/ai.routes.js";
@@ -77,6 +78,8 @@ app.use((req, res, next) => {
 });
 
 app.use(cors(corsOptions));
+// Gzip JSON responses (the applicants list is ~10x smaller compressed).
+app.use(compression());
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

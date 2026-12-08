@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Plus, CheckCircle2, ChevronLeft, ChevronRight, UserCheck } from "lucide-react";
+import { Search, Plus, CheckCircle2, ChevronLeft, ChevronRight, UserCheck, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -37,6 +37,47 @@ type WorkspaceMember = {
 const PAGE_SIZE = 10;
 const isImportActive = (status: ApplicationImportStatus | null | undefined) =>
   status?.state === "queued" || status?.state === "running" || status?.state === "retrying";
+// The list view (filters, sort, page) is kept per workspace for this browser tab,
+// so it is still there after opening an applicant and coming back.
+type ShortlistFilter = "all" | "shortlisted" | "not_shortlisted";
+type ListView = {
+  search: string;
+  boardFilter: string;
+  statusFilter: string;
+  applicationFilter: ApplicationStatusFilter;
+  shortlistFilter: ShortlistFilter;
+  sortBy: string;
+  currentPage: number;
+};
+const DEFAULT_VIEW: ListView = {
+  search: "", boardFilter: "all", statusFilter: "all", applicationFilter: "all", shortlistFilter: "all", sortBy: "date", currentPage: 1,
+};
+const viewStorageKey = (workspaceId: number) => `applicants:view:${workspaceId}`;
+const readSavedView = (workspaceId: number): ListView => {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(viewStorageKey(workspaceId)) || "null") as Partial<ListView> | null;
+    if (!saved || typeof saved !== "object") return DEFAULT_VIEW;
+    const text = (value: unknown, fallback: string) => (typeof value === "string" ? value : fallback);
+    return {
+      search: text(saved.search, DEFAULT_VIEW.search),
+      boardFilter: text(saved.boardFilter, DEFAULT_VIEW.boardFilter),
+      statusFilter: text(saved.statusFilter, DEFAULT_VIEW.statusFilter),
+      applicationFilter: ["all", "completed", "pending"].includes(saved.applicationFilter as string)
+        ? saved.applicationFilter as ApplicationStatusFilter
+        : DEFAULT_VIEW.applicationFilter,
+      shortlistFilter: ["all", "shortlisted", "not_shortlisted"].includes(saved.shortlistFilter as string)
+        ? saved.shortlistFilter as ShortlistFilter
+        : DEFAULT_VIEW.shortlistFilter,
+      sortBy: ["date", "name", "score"].includes(saved.sortBy as string) ? saved.sortBy as string : DEFAULT_VIEW.sortBy,
+      currentPage: Number.isSafeInteger(saved.currentPage) && (saved.currentPage as number) > 0
+        ? saved.currentPage as number
+        : DEFAULT_VIEW.currentPage,
+    };
+  } catch {
+    return DEFAULT_VIEW;
+  }
+};
+
 const filterTriggerClass =
   "h-10 w-[148px] rounded-full bg-background border-border text-xs font-medium shadow-none";
 
@@ -47,6 +88,7 @@ export default function CandidateDatabasePage() {
   const [boardFilter, setBoardFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [applicationFilter, setApplicationFilter] = useState<ApplicationStatusFilter>("all");
+  const [shortlistFilter, setShortlistFilter] = useState<ShortlistFilter>("all");
   const [importFilter, setImportFilter] = useState<ApplicationStatusFilter>("all");
   const [importWorkspaceId, setImportWorkspaceId] = useState<number | null>(null);
   const [importState, setImportState] = useState<{
@@ -63,6 +105,38 @@ export default function CandidateDatabasePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [assigningId, setAssigningId] = useState<number | null>(null);
   const [assignSuccess, setAssignSuccess] = useState<string>("");
+  // Workspace whose saved view has been applied; nothing is saved before that.
+  const [restoredWorkspaceId, setRestoredWorkspaceId] = useState<number | null>(null);
+
+  useEffect(() => {
+    const workspaceId = Number(selectedWorkspaceId);
+    if (!Number.isFinite(workspaceId) || workspaceId <= 0) return;
+    const view = readSavedView(workspaceId);
+    setSearch(view.search);
+    setBoardFilter(view.boardFilter);
+    setStatusFilter(view.statusFilter);
+    setApplicationFilter(view.applicationFilter);
+    setShortlistFilter(view.shortlistFilter);
+    setSortBy(view.sortBy);
+    setCurrentPage(view.currentPage);
+    setRestoredWorkspaceId(workspaceId);
+  }, [selectedWorkspaceId]);
+
+  useEffect(() => {
+    if (restoredWorkspaceId === null || restoredWorkspaceId !== Number(selectedWorkspaceId)) return;
+    const view: ListView = { search, boardFilter, statusFilter, applicationFilter, shortlistFilter, sortBy, currentPage };
+    try {
+      sessionStorage.setItem(viewStorageKey(restoredWorkspaceId), JSON.stringify(view));
+    } catch {
+      // Storage full or blocked: the view just won't be remembered.
+    }
+  }, [restoredWorkspaceId, selectedWorkspaceId, search, boardFilter, statusFilter, applicationFilter, shortlistFilter, sortBy, currentPage]);
+
+  // Changing a filter or the sort starts again from the first page.
+  const updateFilter = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setCurrentPage(1);
+  };
 
   useEffect(() => {
     const workspaceId = Number(selectedWorkspaceId);
@@ -150,7 +224,7 @@ export default function CandidateDatabasePage() {
         }
       } catch (error) {
         if (cancelled) return;
-        const message = error instanceof Error ? error.message : "Unable to check the import.";
+        const message = error instanceof Error ? error.message : "Unable to check the sync.";
         setImportState((current) => ({
           workspaceId,
           status: current?.workspaceId === workspaceId ? current.status : null,
@@ -175,7 +249,7 @@ export default function CandidateDatabasePage() {
       setImportState({ workspaceId, status });
       setStartedImport({ workspaceId, runId: status.runId });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to start the import.";
+      const message = error instanceof Error ? error.message : "Unable to start the sync.";
       setImportState((current) => ({
         workspaceId,
         status: current?.workspaceId === workspaceId ? current.status : null,
@@ -190,11 +264,14 @@ export default function CandidateDatabasePage() {
   const importSummary = importStatus
     ? `${importStatus.fetched.toLocaleString()} applications read across ${importStatus.pages.toLocaleString()} pages. ${importStatus.created.toLocaleString()} added, ${importStatus.updated.toLocaleString()} updated, ${importStatus.unchanged.toLocaleString()} unchanged, ${importStatus.skipped.toLocaleString()} skipped.`
     : "";
-  const importMessage = importStatus?.state === "queued" ? "Import queued."
-    : importStatus?.state === "retrying" ? "The import will retry automatically."
-    : importStatus?.state === "completed" ? "Import complete."
-    : importStatus?.state === "failed" ? "Import stopped."
-    : importStatus?.state === "running" ? "Import in progress." : "";
+  const lastSynced = importStatus?.state === "completed" && importStatus.completedAt
+    ? new Date(importStatus.completedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+    : null;
+  const importMessage = importStatus?.state === "queued" ? "Sync queued."
+    : importStatus?.state === "retrying" ? "The sync will retry automatically."
+    : importStatus?.state === "completed" ? (lastSynced ? `Last synced ${lastSynced}.` : "Sync complete.")
+    : importStatus?.state === "failed" ? "Sync stopped."
+    : importStatus?.state === "running" ? "Sync in progress." : "";
 
   const assignableMembers = useMemo(() => {
     return workspaceMembers.filter((member) => {
@@ -260,7 +337,9 @@ export default function CandidateDatabasePage() {
       const matchBoard = boardFilter === "all" || c.board === boardFilter;
       const matchStatus = statusFilter === "all" || c.status === statusFilter;
       const matchApplication = applicationFilter === "all" || c.applicationStatus === applicationFilter;
-      return matchSearch && matchBoard && matchStatus && matchApplication;
+      const matchShortlist = shortlistFilter === "all"
+        || (shortlistFilter === "shortlisted" ? Boolean(c.shortlisted) : !c.shortlisted);
+      return matchSearch && matchBoard && matchStatus && matchApplication && matchShortlist;
     });
 
     return [...list].sort((a, b) => {
@@ -268,20 +347,12 @@ export default function CandidateDatabasePage() {
       if (sortBy === "score") return (parseScore(b.grade12) || 0) - (parseScore(a.grade12) || 0);
       return new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime();
     });
-  }, [candidates, search, boardFilter, statusFilter, applicationFilter, sortBy]);
+  }, [candidates, search, boardFilter, statusFilter, applicationFilter, shortlistFilter, sortBy]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, pageCount);
   const pageStart = (safePage - 1) * PAGE_SIZE;
   const pageItems = filtered.slice(pageStart, pageStart + PAGE_SIZE);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [search, boardFilter, statusFilter, applicationFilter, sortBy, selectedWorkspaceId]);
-
-  useEffect(() => {
-    setApplicationFilter("all");
-  }, [selectedWorkspaceId]);
 
   const boards = useMemo(
     () => [
@@ -386,17 +457,18 @@ export default function CandidateDatabasePage() {
             {canImport ? (
               <>
                 <Select value={importFilter} onValueChange={(value: ApplicationStatusFilter) => setImportFilter(value)} disabled={importPending}>
-                  <SelectTrigger aria-label="Application status to import" className={filterTriggerClass}>
+                  <SelectTrigger aria-label="Applications to sync" className={filterTriggerClass}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="completed">Import completed</SelectItem>
-                    <SelectItem value="pending">Import pending</SelectItem>
-                    <SelectItem value="all">Completed and pending</SelectItem>
+                    <SelectItem value="all">All applications</SelectItem>
+                    <SelectItem value="completed">Completed only</SelectItem>
+                    <SelectItem value="pending">Pending only</SelectItem>
                   </SelectContent>
                 </Select>
                 <Button variant="outline" className="h-10 rounded-full" onClick={handleImport} disabled={importPending}>
-                  {importPending ? "Importing…" : canResumeImport ? "Resume import" : "Import NoPaperForms"}
+                  <RefreshCw className={`w-4 h-4 ${importPending ? "animate-spin" : ""}`} />
+                  {importPending ? "Syncing…" : canResumeImport ? "Resume sync" : "Sync applicants"}
                 </Button>
               </>
             ) : null}
@@ -410,8 +482,9 @@ export default function CandidateDatabasePage() {
         ) : null}
       </div>
 
-      {canImport && (importMessage || importError) ? (
+      {canImport ? (
         <div className="mb-4 space-y-1 text-sm">
+          <p className="text-muted-foreground">Applicants sync from NoPaperForms automatically every 3 hours.</p>
           {importMessage ? (
             <p role="status" className="text-muted-foreground">
               {importMessage} {importSummary}
@@ -436,13 +509,13 @@ export default function CandidateDatabasePage() {
             <Input
               placeholder="Search name, application ID, board..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => updateFilter(setSearch)(e.target.value)}
               className="h-10 pl-10 rounded-full bg-background border-border shadow-none"
             />
           </div>
           <div className="flex items-center gap-2 overflow-x-auto">
             {showApplicationFilter ? (
-              <Select value={applicationFilter} onValueChange={(value: ApplicationStatusFilter) => setApplicationFilter(value)}>
+              <Select value={applicationFilter} onValueChange={updateFilter<ApplicationStatusFilter>(setApplicationFilter)}>
                 <SelectTrigger aria-label="Application status" className={filterTriggerClass}>
                   <SelectValue />
                 </SelectTrigger>
@@ -453,7 +526,19 @@ export default function CandidateDatabasePage() {
                 </SelectContent>
               </Select>
             ) : null}
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+            {showApplicationFilter ? (
+              <Select value={shortlistFilter} onValueChange={updateFilter<ShortlistFilter>(setShortlistFilter)}>
+                <SelectTrigger aria-label="Shortlisting" className={filterTriggerClass}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Any shortlisting</SelectItem>
+                  <SelectItem value="shortlisted">Shortlisted</SelectItem>
+                  <SelectItem value="not_shortlisted">Not shortlisted</SelectItem>
+                </SelectContent>
+              </Select>
+            ) : null}
+            <Select value={statusFilter} onValueChange={updateFilter(setStatusFilter)}>
               <SelectTrigger className={filterTriggerClass}>
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
@@ -466,7 +551,7 @@ export default function CandidateDatabasePage() {
                 ))}
               </SelectContent>
             </Select>
-            <Select value={boardFilter} onValueChange={setBoardFilter}>
+            <Select value={boardFilter} onValueChange={updateFilter(setBoardFilter)}>
               <SelectTrigger className={filterTriggerClass}>
                 <SelectValue placeholder="Board" />
               </SelectTrigger>
@@ -479,7 +564,7 @@ export default function CandidateDatabasePage() {
                 ))}
               </SelectContent>
             </Select>
-            <Select value={sortBy} onValueChange={setSortBy}>
+            <Select value={sortBy} onValueChange={updateFilter(setSortBy)}>
               <SelectTrigger className={filterTriggerClass}>
                 <SelectValue placeholder="Sort" />
               </SelectTrigger>
@@ -554,7 +639,14 @@ export default function CandidateDatabasePage() {
                       <div className="flex items-center gap-3 min-w-0">
                         <InitialsAvatar name={candidate.name} />
                         <div className="min-w-0">
-                          <p className="text-sm font-medium text-foreground truncate">{candidate.name}</p>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <p className="text-sm font-medium text-foreground truncate">{candidate.name}</p>
+                            {candidate.shortlisted ? (
+                              <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                                Shortlisted
+                              </span>
+                            ) : null}
+                          </div>
                           <p className="text-xs text-muted-foreground mt-0.5 truncate">
                             {candidate.applicationNumber ? `Application ID: ${candidate.applicationNumber}` : "Application ID unavailable"}
                           </p>
@@ -601,7 +693,7 @@ export default function CandidateDatabasePage() {
               type="button"
               className="min-w-8 h-8 rounded-lg border border-border bg-card text-muted-foreground disabled:opacity-40"
               disabled={safePage === 1}
-              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+              onClick={() => setCurrentPage((page) => Math.max(1, Math.min(page, pageCount) - 1))}
               aria-label="Previous page"
             >
               <ChevronLeft className="w-4 h-4 mx-auto" />

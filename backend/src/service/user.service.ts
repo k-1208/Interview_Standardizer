@@ -148,6 +148,7 @@ export async function getUser(userId: number, workspaceId: number) {
 				gpa: true,
 				status: true,
 				applicationStatus: true,
+				shortlisted: true,
 				parsedFields: {
 					where: noPaperFormsApplicationNumberField,
 					orderBy: { id: 'desc' },

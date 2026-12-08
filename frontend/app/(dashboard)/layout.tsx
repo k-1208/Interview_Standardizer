@@ -1,13 +1,35 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
 import DashboardHeader from "@/components/dashboard/DashboardHeader";
 import DashboardSidebar from "@/components/dashboard/DashboardSidebar";
 import { WorkspaceProvider, useWorkspace } from "@/contexts/WorkspaceContext";
 import { createWorkspace } from "@/api/workspace";
 
+const DESKTOP_QUERY = "(min-width: 1024px)";
+const subscribeToDesktop = (onChange: () => void) => {
+  const query = window.matchMedia(DESKTOP_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+};
+
 function DashboardShell({ children }: { children: React.ReactNode }) {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const pathname = usePathname();
+  const isDesktop = useSyncExternalStore(
+    subscribeToDesktop,
+    () => window.matchMedia(DESKTOP_QUERY).matches,
+    () => true,
+  );
+  const [desktopOpen, setDesktopOpen] = useState(true);
+  // Below lg the sidebar is an overlay: it starts closed, and it is only open
+  // on the page where it was opened, so navigating closes it.
+  const [mobileOpenOn, setMobileOpenOn] = useState<string | null>(null);
+  const sidebarOpen = isDesktop ? desktopOpen : mobileOpenOn === pathname;
+  const setSidebarOpen = (open: boolean) => {
+    if (isDesktop) setDesktopOpen(open);
+    else setMobileOpenOn(open ? pathname : null);
+  };
   const { meData, selectedWorkspaceId, setSelectedWorkspaceId, refreshMe, isLoading } = useWorkspace();
 
   const activeMembership =

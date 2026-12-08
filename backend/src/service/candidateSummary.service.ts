@@ -16,12 +16,14 @@ const knownFinishReasons = new Set<string>(Object.values(FinishReason));
 const stringArray: ResponseSchema = { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } };
 function evaluationResponseSchema(reuseNarrative: boolean): ResponseSchema {
   const awards = (criterionIds: string[]): ResponseSchema => ({
+    // No maxItems: Gemini rejects long array limits ("too many states"). The
+    // application keeps at most MAX_AWARDS_PER_DOMAIN when it validates.
     type: SchemaType.ARRAY,
-    maxItems: 7,
     items: {
       type: SchemaType.OBJECT,
       properties: {
         criterionId: { type: SchemaType.STRING, format: 'enum', enum: criterionIds },
+        title: { type: SchemaType.STRING },
         rationale: { type: SchemaType.STRING },
         accomplishmentKey: { type: SchemaType.STRING },
         citations: {
@@ -33,7 +35,7 @@ function evaluationResponseSchema(reuseNarrative: boolean): ResponseSchema {
           },
         },
       },
-      required: ['criterionId', 'rationale', 'accomplishmentKey', 'citations'],
+      required: ['criterionId', 'title', 'rationale', 'accomplishmentKey', 'citations'],
     },
   });
   const activityRubric: ResponseSchema = {

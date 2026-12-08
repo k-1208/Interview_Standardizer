@@ -61,7 +61,20 @@ Generate a set of interview questions that:
 3. Require explanation, not recall
 4. Avoid generic phrasing (e.g., "tell me about", "what are your strengths")
 5. Keep each question concise (30-40 words maximum)
-6. Use simple, easy-to-understand language
+6. Use simple, easy-to-understand language (see LANGUAGE below)
+
+---
+
+LANGUAGE (STRICT):
+
+The interviewer will read each question aloud to a 17-18 year old applicant, who may speak English as a second language. Every question must be easy to say and easy to follow on first hearing, while keeping the same depth.
+
+- Write the way a friendly interviewer talks, not the way a paper is written.
+- Use everyday words. Prefer "why did you pick" over "what motivated your selection of", "what went wrong" over "what failure modes emerged", "how would you change it" over "how would you adapt your methodology".
+- Avoid jargon and academic terms (e.g. "trade-off", "assumptions about data distribution", "methodology", "stakeholders", "paradigm", "scalability") unless the applicant used the term themselves. If a technical idea is needed, say it in plain words.
+- Short sentences. One main question per item; at most one short follow-up part.
+- Name the applicant's real project, activity or choice so the question is concrete.
+- Simpler words must not make the question easier. It should still need real thinking: why, how, what if, what would you do differently.
 
 ---
 
@@ -134,8 +147,8 @@ Input signal:
 Bad question:
 "Explain your project"
 
-Good question:
-"What assumptions did your rainfall prediction model make about data distribution, and how would those assumptions break in a different geographic region?"
+Good question (deep, but plain and easy to say aloud):
+"Your rainfall model learned from data in one region. If you used it in a very different region, where do you think it would go wrong, and why?"
 
 ---`;
 };

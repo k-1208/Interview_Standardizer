@@ -8,7 +8,8 @@ function assess(...entries) {
   const sources = entries.map(([criterionId, text, key, quote = text], index) => {
     const id = `activity-${index + 1}`;
     response[criterionId.startsWith('ECA') ? 'eca' : 'cca'].push({
-      criterionId, accomplishmentKey: key ?? id, rationale: 'The cited result supports this criterion.', citations: [{ sourceId: id, quote }],
+      criterionId, title: `Achievement ${index + 1}`, accomplishmentKey: key ?? id,
+      rationale: 'The cited result supports this criterion.', citations: [{ sourceId: id, quote }],
     });
     return { id, text };
   });
@@ -30,8 +31,9 @@ test('official international Olympiad participation and national/qualifier outco
   }
   const { evaluation, issues } = assess(['CCA-8.1', 'Represented India and competed at the International Physics Olympiad, earning a bronze medal.']);
   assert.equal(evaluation.cca.score, 8);
-  assert.equal(evaluation.cca.maximum, 35);
-  assert.equal(evaluation.eca.maximum, 28);
+  assert.equal(evaluation.cca.maximum, 8);
+  assert.equal(evaluation.eca.maximum, 7);
+  assert.deepEqual(evaluation.total, { score: 8, maximum: 15 });
   assert.equal(evaluation.lowOpportunityBonus, null);
   assert.deepEqual(issues, []);
 });
@@ -77,12 +79,41 @@ test('fabricated quotes fail validation and duplicate accomplishments score once
   assert.equal(overlapping.issues[0].reason, 'duplicate_accomplishment');
 });
 
+test('each domain scores its highest tier and lists every achievement, several per tier', () => {
+  const { evaluation, issues } = assess(
+    ['ECA-4.2', 'Competed in a club-level chess tournament outside school.'],
+    ['ECA-6.7', 'Earned a black belt (1st Dan) from the national karate federation.'],
+    ['ECA-4.1', 'Played in the CBSE interschool football league.'],
+    ['ECA-2.6', 'Regular in the school athletics program.'],
+    ['CCA-5.4', 'Published articles on climate data in a recognized science outlet.'],
+    ['CCA-3.6', 'Took part in the school-level coding competition.'],
+  );
+  assert.deepEqual(issues, []);
+  // Score = highest tier, not a sum.
+  assert.equal(evaluation.eca.score, 6);
+  assert.equal(evaluation.cca.score, 5);
+  assert.deepEqual(evaluation.total, { score: 11, maximum: 15 });
+  // Every achievement is kept, strongest first, including two in the same tier.
+  assert.deepEqual(evaluation.eca.ratings.map(({ score }) => score), [6, 4, 4, 2]);
+  assert.deepEqual(evaluation.cca.ratings.map(({ score }) => score), [5, 3]);
+  assert.equal(evaluation.eca.ratings[0].title, 'Achievement 2');
+});
+
+test('an empty domain scores zero and the total still has a maximum of 15', () => {
+  const { evaluation } = assess(['CCA-4.3', 'Took part in a city-level hackathon with my school team.']);
+  assert.equal(evaluation.eca.score, 0);
+  assert.deepEqual(evaluation.eca.ratings, []);
+  assert.deepEqual(evaluation.total, { score: 4, maximum: 15 });
+});
+
 test('the prompt includes the full rubric and older assessments keep their saved narrative', () => {
   const instructions = buildActivityEvaluationPrompt();
   assert.match(instructions, /\[ECA-1\.5\]/);
   assert.match(instructions, /\[CCA-8\.1\]/);
   assert.match(instructions, /World Junior Championship/);
   assert.match(instructions, /Low Opportunity.+additional two/);
-  assert.deepEqual(normalizeAiSummary(JSON.stringify({ summary: 'Cached summary', activityRubric: { version: 'eca-cca-2027-v2' } })),
+  assert.match(instructions, /highest tier reached \(ECA out of 7, CCA out of 8, combined out of 15\)/);
+  assert.doesNotMatch(instructions, /subtotal 28|subtotal 35|at most one award per tier/);
+  assert.deepEqual(normalizeAiSummary(JSON.stringify({ summary: 'Cached summary', activityRubric: { version: 'eca-cca-2027-v3' } })),
     { summary: 'Cached summary', keyInsights: [], growthAreas: [] });
 });

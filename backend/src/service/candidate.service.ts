@@ -49,6 +49,7 @@ export async function getCandidateDetail({ userId, workspaceId, candidateId }: G
 			degree: true,
 			status: true,
 			applicationStatus: true,
+			shortlisted: true,
 			summary: true,
 			aiSummary: true,
 			activities: true,
@@ -331,6 +332,7 @@ export async function getCandidates({ userId, workspaceId }: GetCandidatesInput)
 			gpa: true,
 			status: true,
 			applicationStatus: true,
+			shortlisted: true,
 			assignedReviewerId: true,
 			parsedFields: {
 				where: noPaperFormsApplicationNumberField,

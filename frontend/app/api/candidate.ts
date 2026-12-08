@@ -18,16 +18,20 @@ export type CandidateAiSummary = {
 		version: string;
 		eca: ActivityRubricDomain;
 		cca: ActivityRubricDomain;
+		/** eca.score + cca.score, out of 15. */
+		total: { score: number; maximum: number };
 		lowOpportunityBonus: 0 | 2 | null;
 		reviewNotes: string[];
 	};
 };
 
-type ActivityRubricDomain = {
+/** score = highest tier reached (ECA out of 7, CCA out of 8); ratings = every credited achievement, strongest first. */
+export type ActivityRubricDomain = {
 	score: number;
 	maximum: number;
 	ratings: Array<{
 		criterionId: string;
+		title: string;
 		score: number;
 		criterion: string;
 		rationale: string;
@@ -53,6 +57,7 @@ export interface CandidateListItem {
 	gpa?: string | null;
 	status: string;
 	applicationStatus: ApplicationStatus | null;
+	shortlisted?: boolean;
 	degree?: string | null;
 	assignedReviewerId?: number | null;
 	assignedReviewer?: {
@@ -102,6 +107,7 @@ export type ApplicationImportStatus = {
 	updated: number;
 	unchanged: number;
 	skipped: number;
+	completedAt?: string | null;
 };
 
 export async function importNoPaperFormsCandidates(workspaceId: number, applicationStatus: ApplicationStatusFilter) {
@@ -117,7 +123,7 @@ export async function importNoPaperFormsCandidates(workspaceId: number, applicat
 	});
 	const raw = await response.json().catch(() => ({})) as ApiResponse<ApplicationImportStatus>;
 	if (!response.ok || !raw.success || !raw.data) {
-		throw new Error(raw.message || 'Unable to import NoPaperForms applications.');
+		throw new Error(raw.message || 'Unable to sync applicants from NoPaperForms.');
 	}
 	return raw.data;
 }
@@ -133,7 +139,7 @@ export async function getNoPaperFormsImportStatus(workspaceId: number) {
 	});
 	const raw = await response.json().catch(() => ({})) as ApiResponse<ApplicationImportStatus | null>;
 	if (!response.ok || !raw.success || raw.data === undefined) {
-		throw new Error(raw.message || 'Unable to check the NoPaperForms import.');
+		throw new Error(raw.message || 'Unable to check the NoPaperForms sync.');
 	}
 	return raw.data;
 }
@@ -153,6 +159,7 @@ export interface CandidateDetailResponse {
 		degree: string;
 		status: string;
 		applicationStatus: ApplicationStatus | null;
+		shortlisted?: boolean;
 		summary: string | null;
 		aiSummary?: CandidateAiSummary | null;
 		activityRubricPending: boolean;

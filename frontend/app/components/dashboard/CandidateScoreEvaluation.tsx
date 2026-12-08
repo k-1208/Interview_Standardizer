@@ -24,62 +24,112 @@ function sourceLabel(sourceId: string) {
   return sourceLabels[kind] ?? "Application record";
 }
 
-function RubricDetails({ rubric }: { rubric: Rubric }) {
-  const domains = [
-    { label: "ECA", domain: rubric.eca },
-    { label: "CCA", domain: rubric.cca },
-  ];
+type Domain = Rubric["eca"];
+
+const domainNames = { ECA: "Extracurricular (ECA)", CCA: "Co-curricular (CCA)" } as const;
+
+/** Achievements grouped by tier, strongest tier first. */
+export function groupByTier(domain: Domain) {
+  const tiers = new Map<number, Domain["ratings"]>();
+  for (const rating of domain.ratings) tiers.set(rating.score, [...(tiers.get(rating.score) ?? []), rating]);
+  return [...tiers.entries()].sort(([left], [right]) => right - left);
+}
+
+function ScoreTile({ label, score, maximum, emphasis = false }: { label: string; score: number; maximum: number; emphasis?: boolean }) {
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">AI assessment for reviewer verification. One award per supported tier.</p>
-      {domains.map(({ label, domain }) => (
-        <section key={label} className="space-y-4 rounded-xl border border-border bg-card p-4">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="font-semibold">{label} total</h3>
-            <span className="rounded-full bg-muted px-3 py-1 text-sm font-semibold tabular-nums text-foreground">
-              {domain.score}/{domain.maximum}
-            </span>
-          </div>
-          {domain.ratings.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No supported tiers found in the application.</p>
-          ) : domain.ratings.map((rating) => (
-            <div key={rating.criterionId} className="space-y-3 border-t border-border pt-3">
-              <div>
-                <h4 className="text-sm font-semibold">{label} tier {rating.score} · +{rating.score} points</h4>
-                <p className="mt-1 text-sm leading-relaxed">{rating.criterion}</p>
+    <div className={`rounded-xl p-3 ${emphasis ? "bg-foreground text-background" : "bg-muted"}`}>
+      <p className={`text-xs font-medium ${emphasis ? "text-background/70" : "text-muted-foreground"}`}>{label}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight">
+        {score}
+        <span className={`text-sm font-medium ${emphasis ? "text-background/60" : "text-muted-foreground"}`}>/{maximum}</span>
+      </p>
+    </div>
+  );
+}
+
+function DomainDetails({ label, domain }: { label: "ECA" | "CCA"; domain: Domain }) {
+  const tiers = groupByTier(domain);
+  return (
+    <section className="rounded-xl border border-border bg-card">
+      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+        <h3 className="text-sm font-semibold">{domainNames[label]}</h3>
+        <span className="rounded-full bg-muted px-2.5 py-0.5 text-sm font-semibold tabular-nums">
+          {domain.score}/{domain.maximum}
+        </span>
+      </div>
+      {tiers.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-muted-foreground">No achievements in the application meet a {label} tier.</p>
+      ) : (
+        <div className="divide-y divide-border">
+          {tiers.map(([tier, ratings], index) => (
+            <div key={tier} className="px-4 py-3">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {label} tier {tier} · {ratings.length} {ratings.length === 1 ? "achievement" : "achievements"}
+                </h4>
+                {index === 0 ? (
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:ring-emerald-500/30">
+                    Counts toward score
+                  </span>
+                ) : null}
               </div>
-              <p className="text-sm leading-relaxed text-muted-foreground">{rating.rationale}</p>
-              {rating.footnotes.length ? (
-                <div className="space-y-1">
-                  <h5 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Footnotes for this criterion</h5>
-                  {rating.footnotes.map((note) => <p key={note} className="text-xs leading-relaxed text-muted-foreground">{note}</p>)}
-                </div>
-              ) : null}
-              <div>
-                <h5 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cited application evidence</h5>
-                <div className="mt-2 space-y-2">
-                  {rating.evidence.map(({ sourceId, quote }) => (
-                    <figure key={`${sourceId}:${quote}`} className="rounded-lg border border-border bg-muted/40 p-3">
-                      <figcaption className="mb-1 text-xs font-medium text-muted-foreground">{sourceLabel(sourceId)}</figcaption>
-                      <blockquote className="whitespace-pre-wrap break-words text-sm leading-relaxed">“{quote}”</blockquote>
-                    </figure>
-                  ))}
-                </div>
-              </div>
+              <ul className="space-y-2">
+                {ratings.map((rating, ratingIndex) => (
+                  <li key={`${rating.criterionId}:${ratingIndex}`} className="rounded-lg bg-muted/50 p-3">
+                    <p className="text-sm font-medium leading-snug">{rating.title}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">Criterion: {rating.criterion}</p>
+                    <details className="group mt-2">
+                      <summary className="cursor-pointer select-none text-xs font-medium text-primary hover:underline">
+                        Why this tier
+                      </summary>
+                      <div className="mt-2 space-y-2">
+                        <p className="text-sm leading-relaxed text-foreground/85">{rating.rationale}</p>
+                        {rating.evidence.map(({ sourceId, quote }) => (
+                          <figure key={`${sourceId}:${quote}`} className="rounded-md border border-border bg-card p-2.5">
+                            <figcaption className="mb-1 text-[11px] font-medium text-muted-foreground">{sourceLabel(sourceId)}</figcaption>
+                            <blockquote className="whitespace-pre-wrap break-words text-sm leading-relaxed">“{quote}”</blockquote>
+                          </figure>
+                        ))}
+                        {rating.footnotes.map((note) => (
+                          <p key={note} className="text-xs leading-relaxed text-muted-foreground">Rubric note: {note}</p>
+                        ))}
+                      </div>
+                    </details>
+                  </li>
+                ))}
+              </ul>
             </div>
           ))}
-        </section>
-      ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RubricDetails({ rubric }: { rubric: Rubric }) {
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-3 gap-2">
+        <ScoreTile label="Total" score={rubric.total.score} maximum={rubric.total.maximum} emphasis />
+        <ScoreTile label="ECA" score={rubric.eca.score} maximum={rubric.eca.maximum} />
+        <ScoreTile label="CCA" score={rubric.cca.score} maximum={rubric.cca.maximum} />
+      </div>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Each domain scores the highest tier reached. Every other qualifying achievement is listed under its tier for
+        reference. This is an AI assessment for reviewers to verify.
+      </p>
+      <DomainDetails label="ECA" domain={rubric.eca} />
+      <DomainDetails label="CCA" domain={rubric.cca} />
       {rubric.reviewNotes.length ? (
-        <section className="rounded-xl border border-border bg-card p-4">
-          <h3 className="mb-2 text-sm font-semibold">Review notes</h3>
-          <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+        <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-500/30 dark:bg-amber-500/10">
+          <h3 className="mb-2 text-sm font-semibold text-amber-900 dark:text-amber-300">For the reviewer to check</h3>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-amber-900/80 dark:text-amber-200/80">
             {rubric.reviewNotes.map((note, index) => <li key={`${index}:${note}`}>{note}</li>)}
           </ul>
         </section>
       ) : null}
       <p className="text-xs text-muted-foreground">
-        Low Opportunity adjustment · {rubric.lowOpportunityBonus === null ? "Awaiting verified classification for the +2 adjustment" : `+${rubric.lowOpportunityBonus}`}
+        Low Opportunity adjustment · {rubric.lowOpportunityBonus === null ? "Not applied: awaiting a verified classification for the +2" : `+${rubric.lowOpportunityBonus}`}
       </p>
     </div>
   );
@@ -156,7 +206,7 @@ export default function CandidateScoreEvaluation({
         ref={dialog}
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full max-w-lg overflow-hidden border-l border-border bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/55"
+        className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full max-w-2xl xl:max-w-3xl overflow-hidden border-l border-border bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/55"
         onClick={(event) => {
           if (event.target !== event.currentTarget) return;
           const bounds = event.currentTarget.getBoundingClientRect();
