@@ -394,7 +394,7 @@ export default function SettingsPage() {
         </div>
       </DataPanel>
 
-      {canInvite && activeWorkspaceId ? <QuestionPromptPanel workspaceId={Number(activeWorkspaceId)} /> : null}
+      {user.role === "super_admin" && activeWorkspaceId ? <QuestionPromptPanel workspaceId={Number(activeWorkspaceId)} /> : null}
 
       {canInvite && activeWorkspaceId ? <ApiKeysPanel workspaceId={Number(activeWorkspaceId)} /> : null}
 

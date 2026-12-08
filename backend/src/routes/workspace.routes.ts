@@ -60,9 +60,16 @@ router.get('/:workspaceId/api-keys', ...adminOnly, listApiKeys);
 router.put('/:workspaceId/api-keys/:provider', ...adminOnly, updateApiKey);
 router.delete('/:workspaceId/api-keys/:provider', ...adminOnly, deleteApiKey);
 
-// ─── Interview question prompt (admin, super_admin) ─────────────────────────
-router.get('/:workspaceId/question-prompt', ...adminOnly, getQuestionPrompt);
-router.put('/:workspaceId/question-prompt', ...adminOnly, updateQuestionPrompt);
-router.delete('/:workspaceId/question-prompt', ...adminOnly, deleteQuestionPrompt);
+// ─── Interview question prompt (super_admin only) ───────────────────────────
+const superAdminOnly = [
+	requireAuth,
+	requireWorkspaceAccess,
+	requireWorkspaceRole(['super_admin']),
+	requireUrlWorkspace,
+];
+
+router.get('/:workspaceId/question-prompt', ...superAdminOnly, getQuestionPrompt);
+router.put('/:workspaceId/question-prompt', ...superAdminOnly, updateQuestionPrompt);
+router.delete('/:workspaceId/question-prompt', ...superAdminOnly, deleteQuestionPrompt);
 
 export default router;
