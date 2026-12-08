@@ -21,12 +21,12 @@ BACKEND_ENV="backend/.env"
 # Keys that may be copied from backend/.env when empty in .env.docker.
 # DATABASE_URL / DIRECT_URL / REDIS_URL are deliberately excluded so Docker
 # always uses its own bundled Postgres and Redis.
-IMPORTABLE_KEYS=(GEMINI_API_KEY GEMINI_MODEL GEMINI_EVALUATION_MODEL GROQ_API_KEY RECALL_API_KEY
-  AWS_ACCESS_KEY AWS_SECRET_KEY S3_BUCKET SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS SMTP_FROM_EMAIL
+IMPORTABLE_KEYS=(GEMINI_API_KEY GEMINI_MODEL GEMINI_EVALUATION_MODEL RECALL_API_KEY
+  SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS SMTP_FROM_EMAIL
   NOPAPERFORMS_ACCESS_KEY NOPAPERFORMS_SECRET_KEY NOPAPERFORMS_FORM_ID NOPAPERFORMS_WORKSPACE_SLUG
   NOPAPERFORMS_SYNC_CRON NOPAPERFORMS_SYNC_TZ)
-REQUIRED_KEYS=(JWT_SECRET AWS_ACCESS_KEY AWS_SECRET_KEY)
-RECOMMENDED_KEYS=(GEMINI_API_KEY S3_BUCKET SETTINGS_ENCRYPTION_KEY SMTP_USER SMTP_PASS)
+REQUIRED_KEYS=(JWT_SECRET)
+RECOMMENDED_KEYS=(GEMINI_API_KEY SETTINGS_ENCRYPTION_KEY SMTP_USER SMTP_PASS NOPAPERFORMS_ACCESS_KEY)
 WAIT_SECONDS=300
 
 info() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
@@ -98,19 +98,6 @@ prepare_env() {
       imported+=("$key")
     done
     ((${#imported[@]})) && ok "Copied from $BACKEND_ENV: ${imported[*]}"
-  fi
-
-  # S3 rejects requests sent to the wrong region; ask S3 where the bucket lives.
-  local bucket region current
-  bucket="$(get_env "$ENV_FILE" S3_BUCKET)"
-  if [[ -n $bucket ]] && command -v curl >/dev/null 2>&1; then
-    region="$(curl -sI --max-time 10 "https://$bucket.s3.amazonaws.com" \
-      | awk 'tolower($1) == "x-amz-bucket-region:" { gsub(/\r/, "", $2); print $2 }' || true)"
-    current="$(get_env "$ENV_FILE" AWS_REGION)"
-    if [[ -n $region && $region != "$current" ]]; then
-      set_env "$ENV_FILE" AWS_REGION "$region"
-      ok "Set AWS_REGION=$region (bucket $bucket lives there; was '${current:-unset}')"
-    fi
   fi
 
   local missing=()

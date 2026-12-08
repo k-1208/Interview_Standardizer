@@ -94,12 +94,6 @@ SETTINGS_ENCRYPTION_KEY=<openssl output #2>
 GEMINI_API_KEY=<key>
 RECALL_API_KEY=<key or empty>
 
-# S3
-AWS_REGION=ap-south-1
-AWS_ACCESS_KEY=<key id>
-AWS_SECRET_KEY=<secret>
-S3_BUCKET=<bucket name>
-
 # SMTP
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
@@ -195,7 +189,7 @@ It is idempotent and only adds missing records; existing passwords are kept unle
    Passwords need 8+ characters with upper case, lower case, a number and a symbol.
 2. **Settings → API keys** (admins only): optionally save a workspace-specific Gemini / Recall.ai key. Saved keys are encrypted and shown masked; without one, the server keys from `.env.docker` are used.
 3. **Settings → Invite**: invite admins and reviewers. They receive an email link to `/invite/<token>`.
-4. Upload a resume PDF and confirm the candidate appears after parsing (watch `docker compose logs -f worker`).
+4. Run `./run.sh sync` (or **Sync applicants** on the Applicants page) and confirm applicants appear (watch `./run.sh logs worker`).
 
 ### Recall.ai webhook (interview bot)
 
@@ -264,7 +258,6 @@ If port 3000 or 4000 is taken, set `FRONTEND_PORT` / `BACKEND_PORT` (and match `
 | Symptom | Cause / fix |
 |---------|-------------|
 | `backend` exits: `JWT_SECRET ...` | Missing, too short or placeholder value — generate with `openssl rand -hex 32` |
-| `backend` exits: `AWS credentials are missing` | Set `AWS_ACCESS_KEY` and `AWS_SECRET_KEY` |
 | `migrate` exited with non-zero code | `docker compose logs migrate` — usually a wrong `DATABASE_URL` or unreachable DB |
 | `backend` stays `unhealthy` | `curl 127.0.0.1:4000/ready` shows which check (database/redis) fails |
 | Login succeeds but you are bounced back to login | Cookie not stored: site not on HTTPS, or frontend/API on different sites with `COOKIE_SAME_SITE=lax` (use `none`) |
