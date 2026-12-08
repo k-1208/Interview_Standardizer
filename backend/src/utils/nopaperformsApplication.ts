@@ -39,10 +39,12 @@ const examTables: ExamMapping[] = [
   { name: 'IISER Aptitude Test', prefix: 'field_118612', total: 8, date: 3, rank: 9, sections: [[4, 'Mathematics'], [5, 'Physics'], [6, 'Biology'], [7, 'Chemistry']] },
 ];
 
+// NoPaperForms returns only the answers, not the question text. The frontend
+// shows each topic from these titles (see ESSAY_TOPICS in the applicant page).
 const writtenFields = [
-  { id: 'field_91552', title: 'Written application response' },
-  { id: 'field_76698', title: 'Academic context' },
-  { id: 'field_76729', title: 'Additional information' },
+  { id: 'field_91552', title: 'Motivation essay' }, // up to 300 words
+  { id: 'field_76698', title: 'Academic context' }, // optional, up to 300 words
+  { id: 'field_76729', title: 'Anything else' }, // up to 150 words
 ] as const;
 
 const activityRows = [1, 2, 3, 4, 5, 6, 7, 8];

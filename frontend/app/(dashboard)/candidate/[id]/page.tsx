@@ -52,6 +52,27 @@ const formatExamDate = (value: string | null | undefined) => {
     : date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 };
 
+
+/**
+ * Topics of the NoPaperForms written responses (keyed by the stored title).
+ * The API returns only answers, so these are written from the form's limits and
+ * what applicants answer; "Anything else" is the form's published wording.
+ */
+const ESSAY_TOPICS: Record<string, { prompt: string; limit: number }> = {
+  "Motivation essay": {
+    prompt: "Why do you want to study engineering and technology? What sparked your interest, and how have you explored it?",
+    limit: 300,
+  },
+  "Academic context": {
+    prompt: "Optional: anything about your grades or academic record that the marks alone don't show.",
+    limit: 300,
+  },
+  "Anything else": {
+    prompt: "Is there anything else which you would like to share with us which would help us understand you better?",
+    limit: 150,
+  },
+};
+
 function ProfileSection({
   title,
   icon: Icon,
@@ -469,7 +490,10 @@ export default function CandidateProfilePage() {
   const selectedRecord = selectedAcademicId == null
     ? undefined
     : academicRecords.find((record) => record.id === selectedAcademicId);
-  const essays = candidate.essays ?? [];
+  // Form order (motivation essay first); other titles keep their order after these.
+  const essayOrder = Object.keys(ESSAY_TOPICS);
+  const essayRank = (title: string) => (essayOrder.includes(title) ? essayOrder.indexOf(title) : essayOrder.length);
+  const essays = [...(candidate.essays ?? [])].sort((a, b) => essayRank(a.title) - essayRank(b.title));
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4 fade-in">
@@ -678,12 +702,22 @@ export default function CandidateProfilePage() {
               <div className="divide-y divide-border/70 -my-2">
                 {essays.map((essay) => {
                   const words = essay.content.trim().split(/\s+/).filter(Boolean).length;
+                  const topic = ESSAY_TOPICS[essay.title];
                   return (
                     <article key={essay.id || essay.title} className="py-3">
-                      <div className="flex items-baseline justify-between gap-3 mb-1.5">
+                      <div className="flex items-baseline justify-between gap-3">
                         <h3 className="text-sm font-semibold text-foreground">{essay.title}</h3>
-                        <span className="text-[11px] text-muted-foreground shrink-0">{words} words</span>
+                        <span className="text-[11px] text-muted-foreground shrink-0">
+                          {words}
+                          {topic ? ` / ${topic.limit}` : ""} words
+                        </span>
                       </div>
+                      {topic && (
+                        <p className="mt-1 max-w-[75ch] border-l-2 border-primary/40 pl-2.5 text-xs leading-relaxed text-muted-foreground">
+                          {topic.prompt}
+                        </p>
+                      )}
+                      <div className="mt-2" />
                       <div className="max-w-[75ch]">
                         <ExpandableText
                           text={essay.content}
