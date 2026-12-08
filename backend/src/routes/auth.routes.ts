@@ -1,12 +1,8 @@
 import { Router } from 'express';
-import { register, login, logout, me, forgotPassword, resetPassword } from '../controllers/auth.controller.js';
+import { login, logout, me, forgotPassword, resetPassword } from '../controllers/auth.controller.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 
 const router = Router();
-
-// POST /api/auth/register — create an account from an invitation
-// (open sign-up only when ALLOW_SELF_REGISTRATION=true)
-router.post('/register', register);
 
 // POST /api/auth/login — login and receive JWT cookie
 router.post('/login', login);

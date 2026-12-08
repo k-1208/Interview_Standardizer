@@ -77,14 +77,6 @@ interface AuthPayload {
 	user: AuthUser;
 }
 
-export interface RegisterInput {
-	name?: string;
-	organizationName?: string;
-	email: string;
-	password: string;
-	inviteToken?: string;
-}
-
 export interface LoginInput {
 	email: string;
 	password: string;
@@ -115,15 +107,6 @@ const request = async <T>(path: string, init?: RequestOptions): Promise<T> => {
 	}
 
 	return raw.data as T;
-};
-
-export const register = async (input: RegisterInput) => {
-	const data = await request<AuthPayload>('/api/auth/register', {
-		method: 'POST',
-		body: JSON.stringify(input),
-	});
-	setSessionHint();
-	return data;
 };
 
 export const login = async (input: LoginInput) => {

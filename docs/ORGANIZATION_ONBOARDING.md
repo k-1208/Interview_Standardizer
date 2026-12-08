@@ -6,13 +6,10 @@ This app treats **Workspace** as the tenant boundary (candidates, uploads, inter
 
 ### 1. Founder (creates the organization)
 
-Sign-up is **invitation-only** by default. The first organisation and its owner come from the seed (`./run.sh` / `npm run seed:plaksha`). Open sign-up below only works with `ALLOW_SELF_REGISTRATION=true` on the API.
+Registration is **disabled**: the app has no sign-up page and no `/api/auth/register` endpoint. Accounts come from the seed (`./run.sh` / `npm run seed:plaksha`).
 
-1. **Sign up** at `/register` with name, work email, organization name, password (only with `ALLOW_SELF_REGISTRATION=true`).
-2. Backend atomically creates:
-   - `User`
-   - `Workspace` (slug from org name, user as owner)
-   - `WorkspaceMember` with role `super_admin`
+1. Sign in with a seeded account.
+2. Invitations can only be accepted by people who already have an account (`/invite/{token}` → sign in → accept).
 3. **Land in dashboard** — upload first resumes or skip to settings.
 4. **Invite team** from Settings (`POST /api/user/invite`) — admins/reviewers get email with `/invite/{token}`.
 
@@ -72,7 +69,6 @@ NEXT_PUBLIC_BACKEND_URL=http://localhost:4000
 | Method | Path | Purpose |
 |--------|------|---------|
 | POST | `/api/workspaces` | Create another organization (authenticated) |
-| POST | `/api/auth/register` | Join via invite (`inviteToken`, `email`, `password`). New org (`name`, `organizationName`, …) only with `ALLOW_SELF_REGISTRATION=true`, otherwise 403 |
 | POST | `/api/auth/login` | Login |
 | POST | `/api/auth/forgot-password` | Email a single-use reset link (`email`); same response whether or not the account exists |
 | POST | `/api/auth/reset-password` | Set a new password (`token`, `password`); signs the user out everywhere |
@@ -91,10 +87,8 @@ cd backend && npm run dev
 # Terminal 2 — frontend
 cd frontend && npm run dev
 
-# Register founder (needs ALLOW_SELF_REGISTRATION=true on the API)
-curl -s -X POST http://localhost:4000/api/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Ada","organizationName":"Plaksha Admissions","email":"ada@example.com","password":"secure-pass"}'
+# Seed the Plaksha organisation and accounts
+cd backend && npm run seed:plaksha
 ```
 
 Then sign in at `http://localhost:3000`, open Settings, invite a colleague, and complete flow from the email link.

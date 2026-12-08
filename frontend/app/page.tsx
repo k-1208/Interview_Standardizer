@@ -221,19 +221,6 @@ This website is hosted under a domain recognized by Plaksha University for depar
             ) : null}
           </form>
 
-          {/* Accounts are created by invitation only; invited users without an account set one up here. */}
-          {inviteToken ? (
-            <p className="mt-8 text-center text-sm text-slate-500">
-              Don&apos;t have an account yet?{" "}
-              <button
-                type="button"
-                onClick={() => router.push(`/register?inviteToken=${encodeURIComponent(inviteToken)}`)}
-                className="text-indigo-600 font-semibold hover:text-indigo-700 transition-colors"
-              >
-                Create it from your invitation
-              </button>
-            </p>
-          ) : null}
         </div>
       </section>
     </main>

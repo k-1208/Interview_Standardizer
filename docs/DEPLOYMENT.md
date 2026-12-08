@@ -179,7 +179,7 @@ Open `https://app.example.com`.
 
 ## 8. First login and setup
 
-Sign-up is **invitation-only**: `/register` only works from an invitation link, and `POST /api/auth/register` without an `inviteToken` returns 403. (Set `ALLOW_SELF_REGISTRATION=true` to re-enable open sign-up, where anyone can create an account and organisation.) So the first accounts come from the seed.
+Registration is **disabled**: there is no sign-up page and no `POST /api/auth/register` endpoint. Accounts come from the seed, and invitations can only be accepted by people who already have an account.
 
 **Plaksha default organisation.** `./run.sh` seeds the `Plaksha` workspace with its owner (`super_admin`) and first admin; to run the seed on its own:
 

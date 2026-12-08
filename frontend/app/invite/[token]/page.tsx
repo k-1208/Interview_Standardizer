@@ -3,9 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { acceptInvite, emailsMatch, validateInvite } from "@/api/invite";
-import { clearSessionHint, hasSessionHint, logout, me, register } from "@/api/auth";
-import { PasswordRequirements } from "@/components/ui/password-requirements";
-import { isPasswordValid, PASSWORD_MAX_LENGTH, PASSWORD_POLICY_ERROR } from "@/lib/passwordPolicy";
+import { clearSessionHint, hasSessionHint, logout, me } from "@/api/auth";
 
 interface InviteDetails {
   email: string;
@@ -34,8 +32,6 @@ export default function InviteTokenPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isAccepting, setIsAccepting] = useState(false);
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
 
   const accountMatchesInvite = emailsMatch(currentEmail, invite?.email);
   const needsNewAccount = Boolean(invite && !invite.accountExists);
@@ -117,43 +113,6 @@ export default function InviteTokenPage() {
     }
   };
 
-  const handleCreateAccount = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!token || !invite) return;
-
-    if (!isPasswordValid(password)) {
-      setErrorMessage(PASSWORD_POLICY_ERROR);
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setErrorMessage("Passwords do not match.");
-      return;
-    }
-
-    setIsAccepting(true);
-    setErrorMessage("");
-
-    try {
-      await register({
-        email: invite.email,
-        password,
-        inviteToken: token,
-        name: invite.email.split("@")[0] || invite.workspace.name,
-      });
-      router.push("/dashboard");
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "";
-      if (/already in use/i.test(message)) {
-        router.push(`/?inviteToken=${token}`);
-        return;
-      }
-      setErrorMessage(message || "Couldn't create your account. Please try again.");
-    } finally {
-      setIsAccepting(false);
-    }
-  };
-
   const handleLogin = () => {
     if (!token) return;
     router.push(`/?inviteToken=${token}`);
@@ -205,49 +164,11 @@ export default function InviteTokenPage() {
                 {isAccepting ? "Accepting invitation..." : `Accept invitation from ${invite.workspace.name}`}
               </button>
             ) : needsNewAccount ? (
-              <form className="space-y-4" onSubmit={handleCreateAccount}>
-                <p className="text-sm text-muted-foreground">
-                  No account exists for this email yet. Set a password to accept the invitation from {invite.workspace.name}.
+              <div className="space-y-3">
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  There is no account for {invite.email} yet, and new accounts can&apos;t be created right now.
+                  Ask an admin of {invite.workspace.name} to set one up for you.
                 </p>
-                <div>
-                  <label className="text-xs font-medium text-foreground block mb-1">Password</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    maxLength={PASSWORD_MAX_LENGTH}
-                    autoComplete="new-password"
-                    aria-describedby="invite-password-requirements"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-                    placeholder="Create a password"
-                  />
-                  <div id="invite-password-requirements">
-                    <PasswordRequirements password={password} className="text-muted-foreground pt-2" />
-                  </div>
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-foreground block mb-1">Confirm password</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    maxLength={PASSWORD_MAX_LENGTH}
-                    autoComplete="new-password"
-                    value={confirmPassword}
-                    onChange={(event) => setConfirmPassword(event.target.value)}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-                    placeholder="Confirm password"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="w-full rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
-                  disabled={isAccepting}
-                >
-                  {isAccepting ? "Accepting invitation..." : `Accept invitation from ${invite.workspace.name}`}
-                </button>
                 <button
                   type="button"
                   className="w-full text-sm text-muted-foreground hover:text-foreground"
@@ -255,7 +176,7 @@ export default function InviteTokenPage() {
                 >
                   Already have an account? Sign in
                 </button>
-              </form>
+              </div>
             ) : (
               <button
                 className="w-full rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"

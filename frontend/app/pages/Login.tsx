@@ -131,16 +131,6 @@ This website is hosted under a domain recognized by Plaksha University for depar
             </Button>
           </form>
 
-          {/* <p className="mt-8 text-center text-sm text-muted-foreground">
-            Don&apos;t have an account?{" "}
-            <button
-              type="button"
-              onClick={() => navigate("/register")}
-              className="cursor-pointer text-primary font-medium hover:text-primary/80 transition-colors"
-            >
-              Request access
-            </button>
-          </p> */}
         </div>
       </section>
     </main>

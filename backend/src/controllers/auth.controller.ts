@@ -1,6 +1,6 @@
 import { sendError } from '../utils/httpError.js';
 import type { Request, Response } from 'express';
-import { registerUser, registerUserFromInvitation, loginUser, getMe, revokeUserTokens } from '../service/auth.service.js';
+import { loginUser, getMe, revokeUserTokens } from '../service/auth.service.js';
 import { requestPasswordReset, resetPasswordWithToken } from '../service/passwordReset.service.js';
 import {
   AUTH_COOKIE_CLEAR_OPTIONS,
@@ -8,50 +8,6 @@ import {
   AUTH_COOKIE_OPTIONS,
   verifyAuthToken,
 } from '../config/auth.js';
-
-export async function register(req: Request, res: Response): Promise<void> {
-  const { organizationName, email, password, inviteToken } = req.body;
-  let { name } = req.body;
-
-  if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
-    res.status(400).json({ success: false, message: 'email and password are required' });
-    return;
-  }
-
-  if (inviteToken) {
-    if (typeof inviteToken !== 'string') {
-      res.status(400).json({ success: false, message: 'inviteToken must be a string' });
-      return;
-    }
-    if (!name) {
-      name = String(email).split('@')[0];
-    }
-  } else if (process.env.ALLOW_SELF_REGISTRATION !== 'true') {
-    // Accounts are created by invitation only (Settings → Invite).
-    res.status(403).json({
-      success: false,
-      message: 'Sign-up is by invitation only. Ask an admin of your organisation to invite you.',
-    });
-    return;
-  } else if (!name || !organizationName) {
-    res.status(400).json({
-      success: false,
-      message: 'name and organizationName are required when not registering with an invite',
-    });
-    return;
-  }
-
-  try {
-    const { user, token } = inviteToken
-      ? await registerUserFromInvitation(name, email, password, inviteToken)
-      : await registerUser(name, organizationName, email, password);
-    res.cookie(AUTH_COOKIE_NAME, token, AUTH_COOKIE_OPTIONS);
-    res.status(201).json({ success: true, data: { user } });
-  } catch (err) {
-    sendError(res, err, 'auth/register', 'Registration failed. Please try again.');
-  }
-}
-
 
 export async function login(req: Request, res: Response): Promise<void> {
   const { email, password } = req.body || {};
