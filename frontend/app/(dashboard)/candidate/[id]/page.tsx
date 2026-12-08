@@ -536,7 +536,10 @@ export default function CandidateProfilePage() {
 
           <div className="mt-4 pt-4 border-t border-border flex flex-wrap items-center gap-2">
             <Button onClick={() => router.push(`/candidate/${id}/questions?generate=1`)} className="gap-1.5">
-              <MessageSquare className="w-4 h-4" /> Generate questions
+              <MessageSquare className="w-4 h-4" />
+              {candidate.interviewQuestions?.length
+                ? `Open interview questions (${candidate.interviewQuestions.length})`
+                : "Generate questions"}
             </Button>
             <CandidateScoreEvaluation
               key={`${candidate.workspaceId}:${candidate.id}`}
