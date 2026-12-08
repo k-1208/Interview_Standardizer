@@ -64,17 +64,17 @@ export const statusConfig = {
     dotClass: "bg-amber-500",
   },
   reviewed: {
-    label: "Interview ready",
+    label: "Reviewed",
     className: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-500/20",
     dotClass: "bg-emerald-500",
   },
   interviewing: {
-    label: "Interviewed",
+    label: "Interview scheduled",
     className: "bg-violet-500/10 text-violet-700 dark:text-violet-300 ring-1 ring-inset ring-violet-500/20",
     dotClass: "bg-violet-500",
   },
   completed: {
-    label: "Parsed",
+    label: "Interview done",
     className: "bg-sky-500/10 text-sky-700 dark:text-sky-300 ring-1 ring-inset ring-sky-500/20",
     dotClass: "bg-sky-500",
   },

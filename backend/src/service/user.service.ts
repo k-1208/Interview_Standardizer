@@ -1,6 +1,5 @@
 import { prisma } from '../utils/prismaClient.js';
 import { HttpError } from '../utils/httpError.js';
-import { noPaperFormsApplicationNumberField } from '../utils/nopaperformsApplication.js';
 
 type WorkspaceRole = 'super_admin' | 'admin' | 'reviewer';
 
@@ -100,67 +99,6 @@ export async function getUser(userId: number, workspaceId: number) {
 			  })
 			: [];
 
-	// Reviewers see only their assigned candidates; admins/super_admins see all
-	const isReviewer = membership.role === 'reviewer';
-	const candidateBaseWhere = isReviewer
-		? { workspaceId: activeWorkspace.id, isDeleted: false, assignedReviewerId: userId }
-		: { workspaceId: activeWorkspace.id, isDeleted: false };
-
-	const interviewSessionBaseWhere = isReviewer
-		? { candidate: { workspaceId: activeWorkspace.id, isDeleted: false, assignedReviewerId: userId } }
-		: { candidate: { workspaceId: activeWorkspace.id, isDeleted: false } };
-
-	const [
-		totalCandidates,
-		pendingCandidates,
-		reviewedCandidates,
-		interviewingCandidates,
-		completedCandidates,
-		totalInterviewSessions,
-		scheduledInterviews,
-		completedInterviews,
-		cancelledInterviews,
-		pendingInvitations,
-		recentCandidates,
-	] = await prisma.$transaction([
-		prisma.candidate.count({ where: candidateBaseWhere }),
-		prisma.candidate.count({ where: { ...candidateBaseWhere, status: 'pending' } }),
-		prisma.candidate.count({ where: { ...candidateBaseWhere, status: 'reviewed' } }),
-		prisma.candidate.count({ where: { ...candidateBaseWhere, status: 'interviewing' } }),
-		prisma.candidate.count({ where: { ...candidateBaseWhere, status: 'completed' } }),
-		prisma.interviewSession.count({ where: interviewSessionBaseWhere }),
-		prisma.interviewSession.count({ where: { ...interviewSessionBaseWhere, status: 'scheduled' } }),
-		prisma.interviewSession.count({ where: { ...interviewSessionBaseWhere, status: 'completed' } }),
-		prisma.interviewSession.count({ where: { ...interviewSessionBaseWhere, status: 'cancelled' } }),
-		prisma.invitation.count({ where: { workspaceId: activeWorkspace.id, status: 'pending' } }),
-		prisma.candidate.findMany({
-			where: { ...candidateBaseWhere },
-			orderBy: { updatedAt: 'desc' },
-			take: 8,
-			select: {
-				id: true,
-				name: true,
-				email: true,
-				board: true,
-				degree: true,
-				grade10: true,
-				grade12: true,
-				gpa: true,
-				status: true,
-				applicationStatus: true,
-				shortlisted: true,
-				parsedFields: {
-					where: noPaperFormsApplicationNumberField,
-					orderBy: { id: 'desc' },
-					take: 1,
-					select: { value: true },
-				},
-				createdAt: true,
-				updatedAt: true,
-			},
-		}),
-	]);
-
 	return {
 		user: {
 			id: user.id,
@@ -179,24 +117,6 @@ export async function getUser(userId: number, workspaceId: number) {
 			slug: activeWorkspace.slug,
 		},
 		permissions,
-		dashboard: {
-			kpis: {
-				totalCandidates,
-				pendingCandidates,
-				reviewedCandidates,
-				interviewingCandidates,
-				completedCandidates,
-				totalInterviewSessions,
-				scheduledInterviews,
-				completedInterviews,
-				cancelledInterviews,
-				pendingInvitations: permissions.canInviteMembers ? pendingInvitations : 0,
-			},
-			recentCandidates: recentCandidates.map(({ parsedFields, ...candidate }) => ({
-				...candidate,
-				applicationNumber: parsedFields[0]?.value ?? null,
-			})),
-		},
 		membership: {
 			role: membership.role,
 			joinedAt: membership.joinedAt,

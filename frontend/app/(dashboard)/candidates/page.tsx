@@ -1,5 +1,7 @@
 "use client";
 
+import { applicantsViewKey } from "@/lib/applicantsView";
+
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Search, CheckCircle2, ChevronLeft, ChevronRight, UserCheck, RefreshCw, MessageSquareText } from "lucide-react";
@@ -54,7 +56,7 @@ type ListView = {
 const DEFAULT_VIEW: ListView = {
   search: "", boardFilter: "all", statusFilter: "all", applicationFilter: "all", shortlistFilter: "all", questionsFilter: "all", sortBy: "date", currentPage: 1,
 };
-const viewStorageKey = (workspaceId: number) => `applicants:view:${workspaceId}`;
+const viewStorageKey = applicantsViewKey;
 const readSavedView = (workspaceId: number): ListView => {
   try {
     const saved = JSON.parse(sessionStorage.getItem(viewStorageKey(workspaceId)) || "null") as Partial<ListView> | null;

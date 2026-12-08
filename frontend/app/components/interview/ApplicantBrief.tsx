@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { StatusPicker } from "@/components/ui/status-picker";
 import { ArrowUpRight, Award, GraduationCap, Sparkles } from "lucide-react";
 import type { CandidateDetailResponse } from "@/api/candidate";
 import { parseScore } from "@/lib/display";
@@ -54,11 +55,14 @@ export function ApplicantBrief({ candidate }: { candidate: Candidate }) {
         </Link>
       </div>
 
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <StatusPicker candidateId={candidate.id} workspaceId={candidate.workspaceId} status={candidate.status} />
       {candidate.shortlisted ? (
-        <span className="mt-2 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:ring-emerald-500/30">
+        <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:ring-emerald-500/30">
           Shortlisted
         </span>
       ) : null}
+      </div>
 
       <div className="mt-3 grid grid-cols-3 gap-2">
         <Stat label="Class 12" value={class12 === null ? "—" : `${class12}`} sub={class12 === null ? undefined : "%"} />

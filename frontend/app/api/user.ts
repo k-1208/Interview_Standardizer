@@ -9,27 +9,12 @@ interface ApiResponse<T> {
 
 type WorkspaceRole = 'super_admin' | 'admin' | 'reviewer';
 
-/** GET /api/user/profile: the signed-in user, their workspace and dashboard data. */
+/** GET /api/user/profile: the signed-in user and their workspace. */
 export interface ProfileData {
 	user: { id: number; name: string | null; organizationName?: string | null; email: string; createdAt: string };
 	position: { role: WorkspaceRole; joinedAt: string };
 	workspace: { id: number; name: string; slug: string };
 	membership: { role: WorkspaceRole; joinedAt: string; workspace: { id: number; name: string; slug: string } };
-	dashboard: {
-		kpis: Record<string, number>;
-		recentCandidates: Array<{
-			id: number;
-			name: string;
-			applicationNumber: string | null;
-			grade10?: string;
-			grade12?: string;
-			gpa?: string | null;
-			status: string;
-			applicationStatus: 'pending' | 'completed' | null;
-			createdAt?: string;
-			updatedAt?: string;
-		}>;
-	};
 	/** Admins only; empty for reviewers. */
 	organizationUsers: Array<{
 		role: WorkspaceRole;

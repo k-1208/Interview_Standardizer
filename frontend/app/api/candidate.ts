@@ -385,3 +385,61 @@ export const deleteCandidate = async (candidateId: number, workspaceId: number) 
 
 	return raw.data;
 };
+
+// ─── Review status and overview ─────────────────────────────────────────────
+
+export type ReviewStatus = 'pending' | 'reviewed' | 'interviewing' | 'completed';
+
+const jsonHeaders = {
+	'Content-Type': 'application/json',
+	'ngrok-skip-browser-warning': 'true',
+	'X-Requested-With': 'XMLHttpRequest',
+};
+
+export async function updateCandidateStatus(candidateId: number, workspaceId: number, status: ReviewStatus) {
+	const response = await fetch(`${BACKEND_BASE_URL}/api/candidates/${candidateId}/status`, {
+		method: 'PATCH',
+		credentials: 'include',
+		headers: jsonHeaders,
+		body: JSON.stringify({ workspaceId, status }),
+	});
+	const raw = (await response.json().catch(() => ({}))) as ApiResponse<{ id: number; status: ReviewStatus }>;
+	if (!response.ok || !raw.success || !raw.data) throw new Error(raw.message || 'Could not update the review status');
+	return raw.data;
+}
+
+export interface WorkspaceOverview {
+	totals: { total: number; applicationsCompleted: number; shortlisted: number; scored: number; withQuestions: number };
+	statusCounts: Record<ReviewStatus, number>;
+	shortlist: { total: number; scored: number; withQuestions: number; reviewed: number; interviewDone: number };
+	shortlistedApplicants: Array<{
+		id: number;
+		name: string;
+		applicationNumber: string | null;
+		status: ReviewStatus;
+		grade12: string | null;
+		questionCount: number;
+		activityScore: { score: number; maximum: number } | null;
+	}>;
+	recentApplicants: Array<{
+		id: number;
+		name: string;
+		applicationNumber: string | null;
+		status: ReviewStatus;
+		shortlisted: boolean;
+		updatedAt: string;
+	}>;
+	lastSync: { completedAt: string; fetched: number; created: number; updated: number } | null;
+}
+
+export async function getWorkspaceOverview(workspaceId: number, signal?: AbortSignal) {
+	const response = await fetch(`${BACKEND_BASE_URL}/api/candidates/overview?workspaceId=${workspaceId}`, {
+		credentials: 'include',
+		cache: 'no-store',
+		headers: jsonHeaders,
+		signal,
+	});
+	const raw = (await response.json().catch(() => ({}))) as ApiResponse<WorkspaceOverview>;
+	if (!response.ok || !raw.success || !raw.data) throw new Error(raw.message || 'Could not load the overview');
+	return raw.data;
+}

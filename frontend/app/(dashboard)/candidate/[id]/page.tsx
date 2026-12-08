@@ -28,7 +28,8 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { DataPanel } from "@/components/ui/data-panel";
 import { CopyButton } from "@/components/ui/copy-button";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
-import { ApplicationStatusLabel, StatusLabel } from "@/components/ui/status-label";
+import { ApplicationStatusLabel } from "@/components/ui/status-label";
+import { StatusPicker } from "@/components/ui/status-picker";
 import { candidateMeta } from "@/lib/display";
 import CandidateScoreEvaluation, { groupByTier } from "@/components/dashboard/CandidateScoreEvaluation";
 
@@ -520,7 +521,12 @@ export default function CandidateProfilePage() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                 <h1 className="text-xl font-semibold tracking-tight text-foreground">{candidate.name}</h1>
-                <StatusLabel status={candidate.status} />
+                <StatusPicker
+                  candidateId={candidate.id}
+                  workspaceId={candidate.workspaceId}
+                  status={candidate.status}
+                  onChange={(status) => setCandidateData((current) => (current ? { ...current, status } : current))}
+                />
                 {candidate.applicationStatus ? <ApplicationStatusLabel status={candidate.applicationStatus} /> : null}
                 {candidate.shortlisted ? (
                   <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:ring-emerald-500/30">
