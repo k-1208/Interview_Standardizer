@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ClipboardCheck, LoaderCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
 import { requestCandidateAiSummary, type CandidateAiSummary } from "@/api/candidate";
 
 type Rubric = NonNullable<CandidateAiSummary["activityRubric"]>;
@@ -76,7 +77,14 @@ function DomainDetails({ label, domain }: { label: "ECA" | "CCA"; domain: Domain
               <ul className="space-y-2">
                 {ratings.map((rating, ratingIndex) => (
                   <li key={`${rating.criterionId}:${ratingIndex}`} className="rounded-lg bg-muted/50 p-3">
-                    <p className="text-sm font-medium leading-snug">{rating.title}</p>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm font-medium leading-snug">{rating.title}</p>
+                      <CopyButton
+                        text={`${label} tier ${tier}: ${rating.title}\nCriterion: ${rating.criterion}`}
+                        label={`Copy ${label} achievement`}
+                        className="-my-1 -mr-1"
+                      />
+                    </div>
                     <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">Criterion: {rating.criterion}</p>
                     <details className="group mt-2">
                       <summary className="cursor-pointer select-none text-xs font-medium text-primary hover:underline">

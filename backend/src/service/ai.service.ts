@@ -2,6 +2,7 @@ import { prisma } from '../utils/prismaClient.js';
 import { normalizeAiSummary } from '../utils/aiSummary.js';
 import { GEMINI_MODEL, GEMINI_TIMEOUTS, getGeminiModel } from '../config/gemini.js';
 import { buildStructuredInterviewPrompt, type InterviewDifficulty } from '../utils/prompt.js';
+import { getWorkspaceQuestionInstructions } from './questionPrompt.service.js';
 import { evaluateGeneratedEndpointResponse, quickEvaluateGeneratedResponse } from './aiEvaluation.service.js';
 import { extractJsonFromModelText, generateToken, jsonToStringArray } from '../utils/helper.js';
 import { HttpError } from '../utils/httpError.js';
@@ -16,6 +17,8 @@ interface GenerateInterviewQuestionsInput {
   count?: number;
   interviewDurationMinutes?: number;
   difficulty?: InterviewDifficulty;
+  /** Generate a fresh set and replace the applicant's saved questions. */
+  regenerate?: boolean;
 }
 
 interface GeneratedQuestion {
@@ -25,6 +28,10 @@ interface GeneratedQuestion {
   difficulty: 'easy' | 'medium' | 'hard';
   question: string;
   why_this_question: string;
+  /** What a strong answer covers ("- " bullets); null when not generated yet. */
+  expected_answer: string | null;
+  /** Saved question id (absent only for profile-less generations). */
+  id?: string;
 }
 
 const DEFAULT_COUNT = 6;
@@ -111,6 +118,9 @@ const validateQuestions = (questions: unknown): GeneratedQuestion[] => {
       why_this_question: String(
         question.why_this_question || 'Evaluates candidate reasoning under realistic constraints.'
       ),
+      expected_answer: typeof question.expected_answer === 'string' && question.expected_answer.trim()
+        ? question.expected_answer.trim()
+        : null,
     };
   }).filter((q) => q.question.length > 0);
 };
@@ -129,6 +139,7 @@ const generateQuestionsWithGemini = async (
     totalQuestions: desiredCount,
     interviewDurationMinutes,
     difficulty,
+    instructions: await getWorkspaceQuestionInstructions(workspaceId),
   });
 
   const result = await model.generateContent(prompt);
@@ -253,7 +264,8 @@ export const generateInterviewQuestions = async (input: GenerateInterviewQuestio
       orderBy: { createdAt: 'asc' },
     });
 
-    if (storedQuestions.length > 0) {
+    // Regenerate ignores the saved set; it is replaced only after the new set succeeds.
+    if (storedQuestions.length > 0 && !input.regenerate) {
       existingQuestions = storedQuestions.map((item) => {
         const dimension = VALID_DIMENSIONS.includes(item.skillEvaluated as GeneratedQuestion['dimension'])
           ? (item.skillEvaluated as GeneratedQuestion['dimension'])
@@ -264,6 +276,8 @@ export const generateInterviewQuestions = async (input: GenerateInterviewQuestio
           : null) as GeneratedQuestion['cognitive_type'] | null;
 
         return {
+          id: item.id,
+          expected_answer: item.expectedAnswer,
           dimension,
           anchor: item.sourceText || 'Candidate profile context',
           cognitive_type: cognitiveType || 'reflection',
@@ -299,7 +313,7 @@ export const generateInterviewQuestions = async (input: GenerateInterviewQuestio
     candidateProfile,
   };
 
-  const questions = existingQuestions
+  let questions = existingQuestions
     ? existingQuestions
     : await generateQuestionsWithGemini(
         parsedResumeData,
@@ -310,8 +324,9 @@ export const generateInterviewQuestions = async (input: GenerateInterviewQuestio
       );
 
   if (!existingQuestions && input.candidateId) {
+    questions = questions.map((item) => ({ ...item, id: buildInterviewQuestionId() }));
     const data = questions.map((item) => ({
-      id: buildInterviewQuestionId(),
+      id: item.id!,
       candidateId: Number(input.candidateId),
       category: QUESTION_CATEGORY_MAP[item.dimension] || 'academic',
       difficulty: item.difficulty,
@@ -319,12 +334,18 @@ export const generateInterviewQuestions = async (input: GenerateInterviewQuestio
       skillEvaluated: item.dimension,
       rationale: item.why_this_question,
       sourceText: item.anchor,
+      expectedAnswer: item.expected_answer,
       confidence: null,
       tags: [item.cognitive_type],
     }));
 
     if (data.length > 0) {
-      await prisma.interviewQuestion.createMany({ data });
+      await prisma.$transaction([
+        ...(input.regenerate
+          ? [prisma.interviewQuestion.deleteMany({ where: { candidateId: Number(input.candidateId) } })]
+          : []),
+        prisma.interviewQuestion.createMany({ data }),
+      ]);
     }
   }
 

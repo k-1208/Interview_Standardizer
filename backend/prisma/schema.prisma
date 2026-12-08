@@ -74,6 +74,9 @@ model Workspace {
   name        String            @db.VarChar(200)
   slug        String            @unique @db.VarChar(100)
   ownerId     Int
+  /// Custom interview-question instructions (Settings); null = built-in default.
+  questionPrompt          String?   @db.Text
+  questionPromptUpdatedAt DateTime?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 
@@ -373,6 +376,8 @@ model InterviewQuestion {
   skillEvaluated String     @db.VarChar(200)
   rationale      String     @db.Text
   sourceText     String?    @db.Text
+  /// AI draft of what a strong answer covers (bullet points); null for older questions.
+  expectedAnswer String?    @db.Text
   confidence     Int?
   tags           Json       // string[]
   candidateId    Int?

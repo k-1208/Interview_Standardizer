@@ -3,19 +3,11 @@ import { prisma } from '../utils/prismaClient.js';
 import { HttpError } from '../utils/httpError.js';
 
 import { signAuthToken } from '../config/auth.js';
-import { passwordPolicyMessage, passwordProblems } from '../utils/passwordPolicy.js';
 
 const BCRYPT_ROUNDS = 12;
 // Compared against when the email doesn't exist, so login takes the same time
 // whether or not an account exists (no user enumeration via timing).
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync('timing-equaliser-not-a-real-password', BCRYPT_ROUNDS);
-
-const assertPasswordPolicy = (password: string) => {
-  const problems = passwordProblems(password);
-  if (problems.length > 0) {
-    throw new HttpError(400, passwordPolicyMessage(problems));
-  }
-};
 
 // ─── Login ────────────────────────────────────────────────────────────────────
 

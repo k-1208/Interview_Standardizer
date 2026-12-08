@@ -4,9 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Users,
-  Upload,
   MessageSquare,
-  FileDown,
   Settings,
   ChevronLeft,
 } from "lucide-react";
@@ -26,8 +24,6 @@ const workspaceItems = [
   { icon: LayoutDashboard, label: "Overview", path: "/dashboard" },
   { icon: Users, label: "Applicants", path: "/candidates" },
   { icon: MessageSquare, label: "Interviews", path: "/interviews" },
-  { icon: Upload, label: "Upload", path: "/upload" },
-  { icon: FileDown, label: "Exports", path: "/export" },
 ];
 
 const adminItems = [{ icon: Settings, label: "Settings", path: "/settings" }];

@@ -1,8 +1,6 @@
 import { prisma } from '../utils/prismaClient.js';
 import { addEmailJob } from './queue/email.queue.js';
 import {
-  generateInterviewEmailTemplate,
-  generateWorkspaceInviteEmailTemplate,
   generateInterviewCompletedNotificationTemplate,
   generateCandidateAssignedTemplate,
 } from '../utils/email.js';
@@ -88,76 +86,6 @@ async function safeEnqueueOrSendEmail(jobData: {
       console.error('[NotificationService] Direct SMTP fallback failed:', smtpErr);
     }
   }
-}
-
-/**
- * Send Workspace Member Invitation Email
- */
-export async function sendWorkspaceInviteNotification(data: {
-  inviteeEmail: string;
-  workspaceName: string;
-  inviterName: string;
-  inviteLink: string;
-  role: WorkspaceRole;
-}) {
-  const { subject, htmlContent, textContent } = generateWorkspaceInviteEmailTemplate({
-    inviteeEmail: data.inviteeEmail,
-    workspaceName: data.workspaceName,
-    inviterName: data.inviterName,
-    inviteLink: data.inviteLink,
-  });
-
-  await safeEnqueueOrSendEmail({
-    type: 'workspace-invite',
-    to: data.inviteeEmail,
-    subject: `[Workspace Invite] Join ${data.workspaceName} as ${data.role}`,
-    html: htmlContent,
-    text: textContent,
-  });
-}
-
-/**
- * Send Candidate Interview Schedule Email (Candidate recipient + CC to Admins/Assigned Reviewer)
- */
-export async function sendInterviewScheduledNotification(data: {
-  candidateEmail: string;
-  candidateName: string;
-  interviewLink: string;
-  campaignName: string;
-  jobTitle: string;
-  workspaceId: number;
-}) {
-  const { subject, htmlContent, textContent } = generateInterviewEmailTemplate({
-    candidateName: data.candidateName,
-    jobTitle: data.jobTitle,
-    campaignName: data.campaignName,
-    interviewLink: data.interviewLink,
-  });
-
-  // Collect workspace admins/super_admins for CC
-  const adminRecipients = await getWorkspaceRecipientsByRole(data.workspaceId, ['super_admin', 'admin']);
-  const ccEmails = Array.from(new Set(adminRecipients.map((r) => r.email).filter(Boolean)));
-
-  const payload: {
-    type: 'interview-link';
-    to: string;
-    subject: string;
-    html: string;
-    text: string;
-    cc?: string[];
-  } = {
-    type: 'interview-link',
-    to: data.candidateEmail,
-    subject,
-    html: htmlContent,
-    text: textContent,
-  };
-
-  if (ccEmails.length > 0) {
-    payload.cc = ccEmails;
-  }
-
-  await safeEnqueueOrSendEmail(payload);
 }
 
 /**

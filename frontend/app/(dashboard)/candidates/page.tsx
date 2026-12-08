@@ -2,19 +2,19 @@
 
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Plus, CheckCircle2, ChevronLeft, ChevronRight, UserCheck, RefreshCw } from "lucide-react";
+import { Search, CheckCircle2, ChevronLeft, ChevronRight, UserCheck, RefreshCw, MessageSquareText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DataPanel, DataTable, DataTd, DataTh } from "@/components/ui/data-panel";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
 import { ApplicationStatusLabel, StatusLabel, ScoreValue } from "@/components/ui/status-label";
-import { statusConfig } from "@/lib/mock-data";
 import {
   formatRelativeTime,
   formatRole,
   formatUpdatedSummary,
   parseScore,
+  statusConfig,
 } from "@/lib/display";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import {
@@ -40,17 +40,19 @@ const isImportActive = (status: ApplicationImportStatus | null | undefined) =>
 // The list view (filters, sort, page) is kept per workspace for this browser tab,
 // so it is still there after opening an applicant and coming back.
 type ShortlistFilter = "all" | "shortlisted" | "not_shortlisted";
+type QuestionsFilter = "all" | "generated" | "not_generated";
 type ListView = {
   search: string;
   boardFilter: string;
   statusFilter: string;
   applicationFilter: ApplicationStatusFilter;
   shortlistFilter: ShortlistFilter;
+  questionsFilter: QuestionsFilter;
   sortBy: string;
   currentPage: number;
 };
 const DEFAULT_VIEW: ListView = {
-  search: "", boardFilter: "all", statusFilter: "all", applicationFilter: "all", shortlistFilter: "all", sortBy: "date", currentPage: 1,
+  search: "", boardFilter: "all", statusFilter: "all", applicationFilter: "all", shortlistFilter: "all", questionsFilter: "all", sortBy: "date", currentPage: 1,
 };
 const viewStorageKey = (workspaceId: number) => `applicants:view:${workspaceId}`;
 const readSavedView = (workspaceId: number): ListView => {
@@ -68,6 +70,9 @@ const readSavedView = (workspaceId: number): ListView => {
       shortlistFilter: ["all", "shortlisted", "not_shortlisted"].includes(saved.shortlistFilter as string)
         ? saved.shortlistFilter as ShortlistFilter
         : DEFAULT_VIEW.shortlistFilter,
+      questionsFilter: ["all", "generated", "not_generated"].includes(saved.questionsFilter as string)
+        ? saved.questionsFilter as QuestionsFilter
+        : DEFAULT_VIEW.questionsFilter,
       sortBy: ["date", "name", "score"].includes(saved.sortBy as string) ? saved.sortBy as string : DEFAULT_VIEW.sortBy,
       currentPage: Number.isSafeInteger(saved.currentPage) && (saved.currentPage as number) > 0
         ? saved.currentPage as number
@@ -89,6 +94,7 @@ export default function CandidateDatabasePage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [applicationFilter, setApplicationFilter] = useState<ApplicationStatusFilter>("all");
   const [shortlistFilter, setShortlistFilter] = useState<ShortlistFilter>("all");
+  const [questionsFilter, setQuestionsFilter] = useState<QuestionsFilter>("all");
   const [importFilter, setImportFilter] = useState<ApplicationStatusFilter>("all");
   const [importWorkspaceId, setImportWorkspaceId] = useState<number | null>(null);
   const [importState, setImportState] = useState<{
@@ -117,6 +123,7 @@ export default function CandidateDatabasePage() {
     setStatusFilter(view.statusFilter);
     setApplicationFilter(view.applicationFilter);
     setShortlistFilter(view.shortlistFilter);
+    setQuestionsFilter(view.questionsFilter);
     setSortBy(view.sortBy);
     setCurrentPage(view.currentPage);
     setRestoredWorkspaceId(workspaceId);
@@ -124,13 +131,13 @@ export default function CandidateDatabasePage() {
 
   useEffect(() => {
     if (restoredWorkspaceId === null || restoredWorkspaceId !== Number(selectedWorkspaceId)) return;
-    const view: ListView = { search, boardFilter, statusFilter, applicationFilter, shortlistFilter, sortBy, currentPage };
+    const view: ListView = { search, boardFilter, statusFilter, applicationFilter, shortlistFilter, questionsFilter, sortBy, currentPage };
     try {
       sessionStorage.setItem(viewStorageKey(restoredWorkspaceId), JSON.stringify(view));
     } catch {
       // Storage full or blocked: the view just won't be remembered.
     }
-  }, [restoredWorkspaceId, selectedWorkspaceId, search, boardFilter, statusFilter, applicationFilter, shortlistFilter, sortBy, currentPage]);
+  }, [restoredWorkspaceId, selectedWorkspaceId, search, boardFilter, statusFilter, applicationFilter, shortlistFilter, questionsFilter, sortBy, currentPage]);
 
   // Changing a filter or the sort starts again from the first page.
   const updateFilter = <T,>(setter: (value: T) => void) => (value: T) => {
@@ -329,6 +336,11 @@ export default function CandidateDatabasePage() {
     }
   };
 
+  const questionsGeneratedCount = useMemo(
+    () => candidates.filter((c) => (c.questionCount ?? 0) > 0).length,
+    [candidates]
+  );
+
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     const list = candidates.filter((c) => {
@@ -339,7 +351,10 @@ export default function CandidateDatabasePage() {
       const matchApplication = applicationFilter === "all" || c.applicationStatus === applicationFilter;
       const matchShortlist = shortlistFilter === "all"
         || (shortlistFilter === "shortlisted" ? Boolean(c.shortlisted) : !c.shortlisted);
-      return matchSearch && matchBoard && matchStatus && matchApplication && matchShortlist;
+      const hasQuestions = (c.questionCount ?? 0) > 0;
+      const matchQuestions = questionsFilter === "all"
+        || (questionsFilter === "generated" ? hasQuestions : !hasQuestions);
+      return matchSearch && matchBoard && matchStatus && matchApplication && matchShortlist && matchQuestions;
     });
 
     return [...list].sort((a, b) => {
@@ -347,7 +362,7 @@ export default function CandidateDatabasePage() {
       if (sortBy === "score") return (parseScore(b.grade12) || 0) - (parseScore(a.grade12) || 0);
       return new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime();
     });
-  }, [candidates, search, boardFilter, statusFilter, applicationFilter, shortlistFilter, sortBy]);
+  }, [candidates, search, boardFilter, statusFilter, applicationFilter, shortlistFilter, questionsFilter, sortBy]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, pageCount);
@@ -472,12 +487,6 @@ export default function CandidateDatabasePage() {
                 </Button>
               </>
             ) : null}
-            <Button
-              className="h-10 px-4 rounded-full font-medium bg-primary text-primary-foreground hover:bg-primary/90"
-              onClick={() => router.push("/upload")}
-            >
-              <Plus className="w-4 h-4" /> Add applicant
-            </Button>
           </div>
         ) : null}
       </div>
@@ -538,6 +547,16 @@ export default function CandidateDatabasePage() {
                 </SelectContent>
               </Select>
             ) : null}
+            <Select value={questionsFilter} onValueChange={updateFilter<QuestionsFilter>(setQuestionsFilter)}>
+              <SelectTrigger aria-label="Interview questions" className={filterTriggerClass}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Any questions</SelectItem>
+                <SelectItem value="generated">Questions generated ({questionsGeneratedCount})</SelectItem>
+                <SelectItem value="not_generated">No questions yet</SelectItem>
+              </SelectContent>
+            </Select>
             <Select value={statusFilter} onValueChange={updateFilter(setStatusFilter)}>
               <SelectTrigger className={filterTriggerClass}>
                 <SelectValue placeholder="Status" />
@@ -644,6 +663,15 @@ export default function CandidateDatabasePage() {
                             {candidate.shortlisted ? (
                               <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
                                 Shortlisted
+                              </span>
+                            ) : null}
+                            {candidate.questionCount ? (
+                              <span
+                                title={`${candidate.questionCount} interview questions generated`}
+                                className="shrink-0 inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground ring-1 ring-inset ring-primary/25"
+                              >
+                                <MessageSquareText className="h-3 w-3" aria-hidden />
+                                {candidate.questionCount} questions
                               </span>
                             ) : null}
                           </div>

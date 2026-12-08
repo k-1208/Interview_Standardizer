@@ -1,4 +1,3 @@
-import type { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../utils/prismaClient.js';
 import { HttpError } from '../utils/httpError.js';
 
@@ -60,34 +59,6 @@ export async function createWorkspaceForUser(userId: number, name: string) {
 
 		return workspace;
 	});
-}
-
-export async function createWorkspaceForUserInTransaction(
-	tx: Prisma.TransactionClient,
-	userId: number,
-	name: string
-) {
-	const trimmed = name.trim();
-	const slug = await buildUniqueWorkspaceSlug(trimmed, tx.workspace);
-
-	const workspace = await tx.workspace.create({
-		data: {
-			name: trimmed,
-			slug,
-			ownerId: userId,
-		},
-		select: { id: true },
-	});
-
-	await tx.workspaceMember.create({
-		data: {
-			userId,
-			workspaceId: workspace.id,
-			role: 'super_admin',
-		},
-	});
-
-	return workspace;
 }
 
 export async function requireWorkspaceMembership(userId: number, workspaceId: number) {

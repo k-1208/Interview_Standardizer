@@ -1,20 +1,20 @@
 # AI Product
 
 ## Overview
-AI Product is a full-stack admissions workflow app. It ingests candidate resumes, parses them into structured profiles with an AI summary, generates interview questions, and supports interview operations like dispatching a meeting bot for transcript capture. The backend exposes the APIs and async workers; the frontend provides the reviewer dashboard and candidate views.
+AI Product is a full-stack admissions workflow app for Plaksha UG admissions. It syncs applications from NoPaperForms into structured profiles with an AI summary and ECA/CCA scoring, generates interview questions, and supports interview operations like dispatching a meeting bot for transcript capture. The backend exposes the APIs and async workers; the frontend provides the reviewer dashboard and candidate views.
 
 ## Architecture
 - **Frontend (Next.js 16):** reviewer dashboard, candidate profiles, question generation, meeting bot dispatch.
-- **Backend (Express 5 + Prisma 7):** API for auth, workspaces, candidates, uploads, AI question generation and bot dispatch.
-- **Queue workers (BullMQ on Redis):** asynchronous resume parsing and email dispatch. They run inside the API process by default, or as a separate process/container.
-- **Data stores:** PostgreSQL (Supabase-compatible) for application data; Redis for job queues; S3 for uploaded resume PDFs.
-- **External services:** Gemini (resume parsing, profile summary, question generation); Recall.ai (meeting bot + transcript); SMTP (emails).
+- **Backend (Express 5 + Prisma 7):** API for auth, workspaces, applicants, AI question generation and bot dispatch.
+- **Queue workers (BullMQ on Redis):** NoPaperForms applicant sync (every 3 hours), ECA/CCA evaluation and email dispatch. They run inside the API process by default, or as a separate process/container.
+- **Data stores:** PostgreSQL (Supabase-compatible) for application data; Redis for job queues.
+- **External services:** NoPaperForms (applications); Gemini (profile summary, ECA/CCA scoring, question generation); Recall.ai (meeting bot + transcript); SMTP (emails).
 
 ## Data Flow
-1. **Upload:** the frontend uploads a PDF → the API stores it in S3, creates a `resume_files` row (`uploaded`) and enqueues a `parse-pdf` job.
-2. **Parse:** a worker extracts the PDF text and makes **one** Gemini call that returns the structured profile *and* the AI summary (`profile.aiSummary`: summary, key insights, growth areas). The candidate and related records are saved, and the file is marked `parsed` (or `failed`). Jobs retry up to 3 times with exponential backoff.
+1. **Sync:** the worker imports applications from NoPaperForms every 3 hours (or on **Sync applicants** / `./run.sh sync`) and saves the structured profile, academics, activities and written responses.
+2. **Evaluate:** **Evaluate score** rates ECA (out of 7) and CCA (out of 8) against the 2027 rubric with Gemini.
 3. **Profile:** the candidate profile page reads the structured data, including the AI summary.
-4. **Generate questions:** the API generates questions with Gemini, stores them and returns them with a quick rule-based quality score. The LLM-graded evaluation runs in the background and is only logged, so it never delays the response. Previously generated questions are returned without any AI call.
+4. **Generate questions:** the API generates questions with Gemini using the workspace's prompt (editable in **Settings → Interview question prompt**), stores them and returns them with a quick rule-based quality score. The LLM-graded evaluation runs in the background and is only logged, so it never delays the response. Previously generated questions are returned without any AI call; **Regenerate questions** replaces them.
 5. **Send bot:** the API asks Recall.ai to send a bot to the meeting; the Recall webhook later delivers the transcript, which is analysed and stored.
 6. **Emails** (invites, assignment and interview notifications) go through the email queue, with a direct SMTP fallback if Redis is unavailable.
 
@@ -22,7 +22,7 @@ AI Product is a full-stack admissions workflow app. It ingests candidate resumes
 - Node.js 22 (LTS) and npm
 - PostgreSQL
 - Redis 6+ (use `maxmemory-policy noeviction`, as BullMQ requires)
-- An S3 bucket and AWS credentials, plus a Gemini API key
+- A Gemini API key and NoPaperForms API keys
 
 Or just Docker — see [Docker (full stack)](#docker-full-stack).
 
@@ -56,7 +56,7 @@ docker compose --env-file .env.docker up -d --build
 | `redis`    | Job queues (append-only persistence, volume `redis-data`)       |
 | `migrate`  | Runs `prisma migrate deploy` once, then exits                   |
 | `backend`  | API on port 4000 (`RUN_WORKERS=false`)                          |
-| `worker`   | PDF + email queue workers (`node dist/src/worker.js`)           |
+| `worker`   | Sync, evaluation + email workers (`node dist/src/worker.js`)   |
 | `frontend` | Next.js standalone server on port 3000                          |
 
 - Frontend: http://localhost:3000 · API liveness: http://localhost:4000/health · readiness: http://localhost:4000/ready
@@ -108,17 +108,16 @@ Start the backend first so the frontend can connect to it.
 | `DATABASE_URL` | yes* | Postgres connection string. *Alternatively `DATABASE_HOST`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_NAME`, `DATABASE_PORT` |
 | `DIRECT_URL` | no | Direct (non-pooled) connection used for migrations, e.g. with Supabase pgbouncer |
 | `REDIS_URL` | yes | e.g. `redis://localhost:6379` |
-| `PDF_QUEUE_NAME` / `EMAIL_QUEUE_NAME` | no | Queue names (default `pdf-processing` / `email-dispatch`) |
+| `EMAIL_QUEUE_NAME` | no | Queue name (default `email-dispatch`) |
 | `RUN_WORKERS` | no | `false` to keep workers out of the API process (default `true`) |
 | `JWT_SECRET` | yes | ≥ 32 random characters (`openssl rand -hex 32`); the API refuses to start if it is missing, short or a placeholder |
 | `COOKIE_SAME_SITE` | no | `lax` (default) when frontend and API share a site (e.g. `app.x.com` + `api.x.com`, or Docker on localhost); `none` if they are on different sites (HTTPS only) |
 | `COOKIE_DOMAIN` | no | Cookie domain, e.g. `.example.com` |
 | `TRUST_PROXY` | no | `true` (or a hop count) behind a reverse proxy / load balancer |
 | `FRONTEND_URL` | yes | Browser URL of the frontend; used for CORS and links in emails |
-| `AWS_REGION`, `AWS_ACCESS_KEY`, `AWS_SECRET_KEY`, `S3_BUCKET` | yes | Resume storage |
 | `GEMINI_API_KEY` | no* | Server-wide default Gemini key (*required unless every workspace sets its own in Settings); `GEMINI_MODEL` / `GEMINI_EVALUATION_MODEL` optionally override the models |
 | `SETTINGS_ENCRYPTION_KEY` | for workspace keys | 32-byte key (`openssl rand -hex 32`) that encrypts API keys saved in Settings. Never change it after keys are saved |
-| `GEMINI_PARSE_TIMEOUT_MS`, `GEMINI_QUESTIONS_TIMEOUT_MS`, `GEMINI_EVALUATION_TIMEOUT_MS`, `GEMINI_TRANSCRIPT_TIMEOUT_MS` | no | Per-call AI time limits (defaults 90s / 60s / 60s / 90s) |
+| `GEMINI_QUESTIONS_TIMEOUT_MS`, `GEMINI_EVALUATION_TIMEOUT_MS`, `GEMINI_TRANSCRIPT_TIMEOUT_MS` | no | Per-call AI time limits (defaults 60s / 60s / 90s) |
 | `RECALL_API_KEY` | for bots | Server-wide default Recall.ai key (workspaces can override); `RECALL_API_BASE_URL` optionally overrides the region |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM_EMAIL` | for email | Outgoing mail |
 
@@ -157,13 +156,13 @@ Admins and super admins can set the workspace's own **Google Gemini** and **Reca
 - **Invitations:** only `admin` or `reviewer` can be invited; admins can only invite reviewers; existing members can't be re-invited, and accepting an invitation never changes an existing role.
 - **Passwords:** at least 8 characters with an uppercase letter, a lowercase letter, a number and a special character (enforced by the API and shown live in the UI). Hashed with bcrypt (cost 12).
 - **Headers:** `helmet` on the API; CSP, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy and HSTS on the frontend.
-- **Logs:** resume content, transcripts and full email addresses are not logged.
+- **Logs:** application content, transcripts and full email addresses are not logged.
 
 > If the frontend and API are deployed on **different sites** (e.g. `*.vercel.app` + another domain), set `COOKIE_SAME_SITE=none` and serve both over HTTPS. Some browsers (Safari) block such third-party cookies entirely, so prefer hosting both under one domain (`app.example.com` / `api.example.com`).
 
 ## Reliability notes
 - **Health:** `GET /health` only says the process is up; `GET /ready` returns 503 with per-dependency status when Postgres or Redis is unreachable.
-- **AI time limits:** every Gemini call has a timeout. A timed-out resume parse is retried by the queue; a timed-out question generation returns `504` with a "try again" message.
+- **AI time limits:** every Gemini call has a timeout. A timed-out question generation returns `504` with a "try again" message.
 - **Parse retries are safe:** a retried job first checks whether the file is already linked to a candidate and, if so, just marks it `parsed`. Files stay `uploaded` between retries and only become `failed` after the last attempt.
 - **Errors:** expected errors are thrown as `HttpError(status, message)` (`backend/src/utils/httpError.ts`) and returned as-is. Anything else is logged server-side and the client gets a generic message — internal details (database, Recall, stack traces) never reach the browser.
 - **Process safety net:** unhandled promise rejections are logged; uncaught exceptions are logged and the process exits so Docker restarts it.

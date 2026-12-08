@@ -7,13 +7,31 @@ interface ApiResponse<T> {
 	data?: T;
 }
 
+/** GET /api/invitations/:token */
+export interface InviteDetails {
+	email: string;
+	role: string;
+	expiresAt: string;
+	accountExists?: boolean;
+	workspace: {
+		id: number;
+		name: string;
+		slug: string;
+	};
+	invitedBy?: {
+		id: number;
+		name: string;
+		email: string;
+	};
+}
+
 export interface InviteMemberInput {
 	email: string;
 	role?: 'super_admin' | 'admin' | 'reviewer';
 	workspaceId: number;
 }
 
-export const inviteMember = async (input: InviteMemberInput): Promise<any> => {
+export const inviteMember = async (input: InviteMemberInput): Promise<unknown> => {
 	const response = await fetch(`${BACKEND_BASE_URL}/api/user/invite`, {
 		method: 'POST',
 		credentials: 'include',
@@ -25,7 +43,7 @@ export const inviteMember = async (input: InviteMemberInput): Promise<any> => {
 		body: JSON.stringify(input),
 	});
 
-	const raw = (await response.json().catch(() => ({}))) as ApiResponse<any>;
+	const raw = (await response.json().catch(() => ({}))) as ApiResponse<unknown>;
 
 	if (!response.ok || !raw.success) {
 		throw new Error(raw.message || 'Request failed');
@@ -34,7 +52,7 @@ export const inviteMember = async (input: InviteMemberInput): Promise<any> => {
 	return raw.data;
 };
 
-export const validateInvite = async (tokenValue: string): Promise<any> => {
+export const validateInvite = async (tokenValue: string): Promise<InviteDetails> => {
 	const response = await fetch(`${BACKEND_BASE_URL}/api/user/invite/${tokenValue}`, {
 		method: 'GET',
 		credentials: 'include',
@@ -44,19 +62,20 @@ export const validateInvite = async (tokenValue: string): Promise<any> => {
 		},
 	});
 
-	const raw = (await response.json().catch(() => ({}))) as ApiResponse<any>;
+	const raw = (await response.json().catch(() => ({}))) as ApiResponse<InviteDetails>;
 
 	if (!response.ok || !raw.success) {
 		throw new Error(raw.message || 'Request failed');
 	}
 
+	if (!raw.data) throw new Error('Unexpected response from the server');
 	return raw.data;
 };
 
 export const emailsMatch = (left?: string | null, right?: string | null) =>
 	!!left && !!right && left.trim().toLowerCase() === right.trim().toLowerCase();
 
-export const acceptInvite = async (tokenValue: string): Promise<any> => {
+export const acceptInvite = async (tokenValue: string): Promise<{ workspace: InviteDetails["workspace"]; role: string }> => {
 	const response = await fetch(`${BACKEND_BASE_URL}/api/user/invite/accept`, {
 		method: 'POST',
 		credentials: 'include',
@@ -68,12 +87,13 @@ export const acceptInvite = async (tokenValue: string): Promise<any> => {
 		body: JSON.stringify({ token: tokenValue }),
 	});
 
-	const raw = (await response.json().catch(() => ({}))) as ApiResponse<any>;
+	const raw = (await response.json().catch(() => ({}))) as ApiResponse<{ workspace: InviteDetails["workspace"]; role: string }>;
 
 	if (!response.ok || !raw.success) {
 		throw new Error(raw.message || 'Request failed');
 	}
 
+	if (!raw.data) throw new Error('Unexpected response from the server');
 	return raw.data;
 };
 

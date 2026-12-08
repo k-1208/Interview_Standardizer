@@ -8,8 +8,6 @@ import {
   Code2,
   Sparkles,
   MessageSquare,
-  History,
-  FileDown,
   BookOpen,
   Trophy,
   ArrowLeft,
@@ -28,6 +26,7 @@ import {
 import { sendInterviewBot } from "@/api/ai";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { DataPanel } from "@/components/ui/data-panel";
+import { CopyButton } from "@/components/ui/copy-button";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
 import { ApplicationStatusLabel, StatusLabel } from "@/components/ui/status-label";
 import { candidateMeta } from "@/lib/display";
@@ -284,10 +283,18 @@ function ActivityScoreSection({ rubric }: { rubric: ActivityRubric | undefined }
                       >
                         {label} {tier}
                       </span>
-                      <ul className="min-w-0 space-y-0.5">
+                      <ul className="min-w-0 flex-1 space-y-0.5">
                         {ratings.map((rating, ratingIndex) => (
-                          <li key={`${rating.criterionId}:${ratingIndex}`} className="text-sm leading-snug text-foreground/90">
-                            {rating.title}
+                          <li
+                            key={`${rating.criterionId}:${ratingIndex}`}
+                            className="group flex items-start justify-between gap-1 text-sm leading-snug text-foreground/90"
+                          >
+                            <span className="min-w-0">{rating.title}</span>
+                            <CopyButton
+                              text={`${label} ${tier}: ${rating.title}`}
+                              label={`Copy ${label} achievement`}
+                              className="-my-1 h-6 w-6 opacity-60 group-hover:opacity-100"
+                            />
                           </li>
                         ))}
                       </ul>
@@ -554,12 +561,6 @@ export default function CandidateProfilePage() {
               <ClipboardList className="w-4 h-4" /> Interview analysis
             </Button>
             <div className="flex items-center gap-1 sm:ml-auto">
-              <Button variant="ghost" onClick={() => router.push(`/candidate/${id}/history`)} className="gap-1.5 text-muted-foreground">
-                <History className="w-4 h-4" /> History
-              </Button>
-              <Button variant="ghost" onClick={() => router.push("/export")} className="gap-1.5 text-muted-foreground">
-                <FileDown className="w-4 h-4" /> Export
-              </Button>
               {canDelete ? (
                 <Button
                   variant="ghost"

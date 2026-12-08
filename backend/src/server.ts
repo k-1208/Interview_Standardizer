@@ -17,13 +17,11 @@ try {
     console.log('Importing app..');
     const appModule = await import('./app.js');
     const app = appModule.default;
-    const { startPdfWorker, stopPdfWorker } = await import('./service/queue/pdf.worker.js');
     const { startEmailWorker, stopEmailWorker } = await import('./service/queue/email.worker.js');
     const { startCandidateEvaluationWorker, stopCandidateEvaluationWorker } = await import('./service/queue/candidateEvaluation.worker.js');
     const { candidateEvaluationQueue } = await import('./service/queue/candidateEvaluation.queue.js');
     const { startNoPaperFormsImportWorker, stopNoPaperFormsImportWorker } = await import('./service/queue/nopaperformsImport.worker.js');
     const { noPaperFormsImportQueue } = await import('./service/queue/nopaperformsImport.queue.js');
-    const { pdfQueue } = await import('./service/queue/pdf.queue.js');
     const { emailQueue } = await import('./service/queue/email.queue.js');
 
     console.log('Importing morgan..');
@@ -39,13 +37,12 @@ try {
     const shutdown = async (signal: string) => {
         console.log(`Received ${signal}; shutting down API and workers...`);
         await Promise.all([
-            stopPdfWorker(),
             stopEmailWorker(),
             stopCandidateEvaluationWorker(),
             stopNoPaperFormsImportWorker(),
             new Promise<void>((resolve) => httpServer.close(() => resolve())),
         ]);
-        await Promise.all([pdfQueue.close(), emailQueue.close(), candidateEvaluationQueue.close(), noPaperFormsImportQueue.close()]);
+        await Promise.all([emailQueue.close(), candidateEvaluationQueue.close(), noPaperFormsImportQueue.close()]);
         process.exit(0);
     };
 
@@ -55,7 +52,6 @@ try {
     httpServer.listen(PORT, async () => {
         console.log(`🚀 Server is running on http://localhost:${PORT}`);
         if (runWorkers) {
-            startPdfWorker();
             startEmailWorker();
             startCandidateEvaluationWorker();
             startNoPaperFormsImportWorker();

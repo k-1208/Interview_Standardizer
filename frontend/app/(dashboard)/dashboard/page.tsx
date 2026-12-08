@@ -4,13 +4,13 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import KpiCards from "@/components/dashboard/KpiCards";
 import RecentCandidatesTable from "@/components/dashboard/RecentCandidates";
-import { getProfile } from "@/api/user";
+import { getProfile, type ProfileData } from "@/api/user";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 export default function DashboardHome() {
   const router = useRouter();
   const { selectedWorkspaceId } = useWorkspace();
-  const [profileData, setProfileData] = useState<any>(null);
+  const [profileData, setProfileData] = useState<ProfileData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -45,7 +45,7 @@ export default function DashboardHome() {
 
   return (
     <div className="space-y-8 fade-in">
-      <KpiCards kpisData={profileData} isLoading={isLoading} />
+      <KpiCards kpisData={profileData ?? undefined} isLoading={isLoading} />
 
       <section>
         <div className="flex items-center justify-between mb-4">

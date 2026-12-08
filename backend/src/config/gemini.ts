@@ -25,7 +25,6 @@ const timeoutFromEnv = (name: string, fallbackMs: number) => {
 };
 
 export const GEMINI_TIMEOUTS = {
-  resumeParse: timeoutFromEnv('GEMINI_PARSE_TIMEOUT_MS', 90_000),
   questionGeneration: timeoutFromEnv('GEMINI_QUESTIONS_TIMEOUT_MS', 60_000),
   evaluation: timeoutFromEnv('GEMINI_EVALUATION_TIMEOUT_MS', 60_000),
   transcriptAnalysis: timeoutFromEnv('GEMINI_TRANSCRIPT_TIMEOUT_MS', 90_000),

@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import { Geist_Mono, Open_Sans } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
-import { Toaster } from "@/components/ui/toaster";
-import { Toaster as Sonner } from "@/components/ui/sonner";
 
 // Open Sans is the typeface of plaksha.edu.in.
 const openSans = Open_Sans({
@@ -45,8 +43,6 @@ export default function RootLayout({
       >
         <Providers>
           {children}
-          <Toaster />
-          <Sonner />
         </Providers>
       </body>
     </html>

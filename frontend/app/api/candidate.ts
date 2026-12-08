@@ -58,6 +58,8 @@ export interface CandidateListItem {
 	status: string;
 	applicationStatus: ApplicationStatus | null;
 	shortlisted?: boolean;
+	/** Interview questions generated for this applicant. */
+	questionCount?: number;
 	degree?: string | null;
 	assignedReviewerId?: number | null;
 	assignedReviewer?: {

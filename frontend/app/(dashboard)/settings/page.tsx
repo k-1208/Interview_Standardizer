@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { MoreHorizontal, Plus, Search } from "lucide-react";
-import { getProfile } from "@/api/user";
+import { getProfile, type ProfileData } from "@/api/user";
 import { inviteMember } from "@/api/invite";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import {
@@ -20,6 +20,7 @@ import { DataPanel, DataTable, DataTd, DataTh } from "@/components/ui/data-panel
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
 import { formatRole, getInitials } from "@/lib/display";
 import { ApiKeysPanel } from "@/components/settings/ApiKeysPanel";
+import { QuestionPromptPanel } from "@/components/settings/QuestionPromptPanel";
 
 type MemberRole = "all" | "admin" | "reviewer";
 
@@ -69,7 +70,7 @@ const getRoleBadge = (role: string) => {
 export default function SettingsPage() {
   const { selectedWorkspaceId } = useWorkspace();
   const { theme, setTheme } = useTheme();
-  const [profileData, setProfileData] = useState<any>(null);
+  const [profileData, setProfileData] = useState<ProfileData | null>(null);
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("reviewer");
@@ -148,9 +149,9 @@ export default function SettingsPage() {
     if (!Array.isArray(orgUsers)) return [];
 
     return orgUsers
-      .filter((member: any) => member.role !== "super_admin")
-      .map((member: any) => ({
-        id: Number(member.user?.id || member.userId),
+      .filter((member) => member.role !== "super_admin")
+      .map((member) => ({
+        id: Number(member.user?.id),
         name: member.user?.name || "—",
         email: member.user?.email || "—",
         role: member.role || "reviewer",
@@ -393,6 +394,8 @@ export default function SettingsPage() {
         </div>
       </DataPanel>
 
+      {canInvite && activeWorkspaceId ? <QuestionPromptPanel workspaceId={Number(activeWorkspaceId)} /> : null}
+
       {canInvite && activeWorkspaceId ? <ApiKeysPanel workspaceId={Number(activeWorkspaceId)} /> : null}
 
       <DataPanel className="overflow-visible">
@@ -629,7 +632,7 @@ export default function SettingsPage() {
               </button>
             </div>
             <p className="text-sm text-muted-foreground">
-              Update <span className="text-foreground font-medium">{roleTarget.name}</span>'s workspace role.
+              Update <span className="text-foreground font-medium">{roleTarget.name}</span>&rsquo;s workspace role.
             </p>
             <select
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"

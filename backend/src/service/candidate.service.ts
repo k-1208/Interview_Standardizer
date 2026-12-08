@@ -349,6 +349,7 @@ export async function getCandidates({ userId, workspaceId }: GetCandidatesInput)
 			},
 			createdAt: true,
 			updatedAt: true,
+			_count: { select: { interviewQuestions: true } },
 		},
 	});
 
@@ -356,9 +357,10 @@ export async function getCandidates({ userId, workspaceId }: GetCandidatesInput)
 		workspaceId,
 		userRole: membership.role,
 		canImportNoPaperForms: membership.role !== 'reviewer' && canImportNoPaperForms(membership.workspace.slug),
-		candidates: candidates.map(({ parsedFields, ...candidate }) => ({
+		candidates: candidates.map(({ parsedFields, _count, ...candidate }) => ({
 			...candidate,
 			applicationNumber: parsedFields[0]?.value ?? null,
+			questionCount: _count.interviewQuestions,
 		})),
 	};
 }

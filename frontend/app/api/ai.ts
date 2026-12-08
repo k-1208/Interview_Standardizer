@@ -15,6 +15,8 @@ export interface GenerateQuestionsInput {
   count?: number;
   interviewDurationMinutes?: number;
   difficulty?: "easy" | "medium" | "hard";
+  /** Replace the saved questions with a freshly generated set. */
+  regenerate?: boolean;
 }
 
 export interface GeneratedQuestionPayload {
@@ -25,6 +27,10 @@ export interface GeneratedQuestionPayload {
     cognitive_type: "trade-off" | "reflection" | "counterfactual" | "abstraction" | "failure analysis";
     difficulty: "easy" | "medium" | "hard";
     why_this_question: string;
+    /** What a strong answer covers ("- " bullets); null for older questions. */
+    expected_answer: string | null;
+    /** Saved question id. */
+    id?: string;
   }>;
 }
 
@@ -96,3 +102,44 @@ export const sendInterviewBot = async (input: SendBotInput) => {
 
   return raw.data;
 };
+
+/** A generated question as shown on the questions page. */
+export interface InterviewQuestion {
+  id: string;
+  category: string;
+  difficulty: "easy" | "medium" | "hard";
+  question: string;
+  dimension: string;
+  thinkingType: string;
+  rationale: string;
+  sourceText: string;
+  expectedAnswer: string | null;
+}
+
+export type RewriteMode = "shorter" | "simpler" | "hindi";
+
+const postJson = async <T>(path: string, method: "POST" | "PATCH", body: Record<string, unknown>): Promise<T> => {
+  const response = await fetch(`${BACKEND_BASE_URL}${path}`, {
+    method,
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      "ngrok-skip-browser-warning": "true",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    body: JSON.stringify(body),
+  });
+  const raw = (await response.json().catch(() => ({}))) as ApiResponse<T>;
+  if (!response.ok || !raw.success || !raw.data) throw new Error(raw.message || "Request failed");
+  return raw.data;
+};
+
+/** A rewritten version of a saved question (not saved until accepted). */
+export const rewriteQuestion = (workspaceId: number, questionId: string, mode: RewriteMode) =>
+  postJson<{ question: string }>(`/api/ai/questions/${encodeURIComponent(questionId)}/rewrite`, "POST", { workspaceId, mode });
+
+export const saveQuestionText = (workspaceId: number, questionId: string, question: string) =>
+  postJson<{ id: string; question: string }>(`/api/ai/questions/${encodeURIComponent(questionId)}`, "PATCH", { workspaceId, question });
+
+export const createExpectedAnswer = (workspaceId: number, questionId: string) =>
+  postJson<{ expectedAnswer: string }>(`/api/ai/questions/${encodeURIComponent(questionId)}/expected-answer`, "POST", { workspaceId });

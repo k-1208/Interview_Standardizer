@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { statusConfig } from "@/lib/mock-data";
+import { statusConfig } from "@/lib/display";
 import type { ApplicationStatus } from "@/api/candidate";
 
 type StatusLabelProps = {

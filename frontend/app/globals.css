@@ -114,6 +114,29 @@
   --sidebar-active-fg: #00555a;
 }
 
+/* Tailwind v4 dropped the pointer cursor on buttons; restore it for anything clickable. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="option"]:not([data-disabled]),
+  [role="menuitem"]:not([data-disabled]),
+  [role="tab"],
+  [role="checkbox"],
+  summary,
+  select:not(:disabled),
+  label[for],
+  a[href] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  [aria-disabled="true"],
+  [data-disabled] {
+    cursor: not-allowed;
+  }
+}
+
 body {
   background: var(--background);
   color: var(--foreground);

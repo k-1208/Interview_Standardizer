@@ -2,25 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { acceptInvite, emailsMatch, validateInvite } from "@/api/invite";
+import { acceptInvite, emailsMatch, validateInvite, type InviteDetails } from "@/api/invite";
 import { clearSessionHint, hasSessionHint, logout, me } from "@/api/auth";
-
-interface InviteDetails {
-  email: string;
-  role: string;
-  expiresAt: string;
-  accountExists?: boolean;
-  workspace: {
-    id: number;
-    name: string;
-    slug: string;
-  };
-  invitedBy?: {
-    id: number;
-    name: string;
-    email: string;
-  };
-}
 
 export default function InviteTokenPage() {
   const params = useParams();

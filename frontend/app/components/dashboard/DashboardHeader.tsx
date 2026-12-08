@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Menu, Bell, Search, LogOut, Upload, Plus } from "lucide-react";
+import { Menu, Bell, Search, LogOut, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ThemeToggle from "@/components/dashboard/ThemeToggle";
 import { Input } from "@/components/ui/input";
@@ -33,9 +33,6 @@ interface DashboardHeaderProps {
 const pageTitles: Record<string, string> = {
   "/dashboard": "Admissions Dashboard",
   "/candidates": "Applicant Database",
-  "/upload": "Upload Student Application",
-  "/review": "Review Extracted Information",
-  "/export": "Export Interview Pack",
   "/interviews": "Interviews",
   "/settings": "Settings",
 };
@@ -164,15 +161,6 @@ const DashboardHeader = ({
             className="bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none flex-1"
           />
         </div>
-
-        <Button
-          onClick={() => router.push("/upload")}
-          size="sm"
-          className="gap-1.5 bg-primary hover:bg-primary/90 text-white text-xs font-medium hidden sm:flex"
-        >
-          <Upload className="w-3.5 h-3.5" />
-          Upload PDF
-        </Button>
 
         {actions}
 
