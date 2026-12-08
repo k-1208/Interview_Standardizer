@@ -306,7 +306,7 @@ function ActivityScoreSection({ rubric }: { rubric: ActivityRubric | undefined }
           );
         })}
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Highest tier counts in each domain. Open Evaluate score for reasons and cited evidence.
+          Highest tier counts in each domain. Open Check ECA / CCA for reasons and cited evidence.
         </p>
       </div>
     </ProfileSection>

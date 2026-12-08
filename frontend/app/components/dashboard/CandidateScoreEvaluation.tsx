@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ClipboardCheck, LoaderCircle, X } from "lucide-react";
+import { ClipboardCheck, ListChecks, LoaderCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { requestCandidateAiSummary, type CandidateAiSummary } from "@/api/candidate";
@@ -208,7 +208,11 @@ export default function CandidateScoreEvaluation({
   return (
     <>
       <Button variant="outline" onClick={openPanel} aria-haspopup="dialog" className="gap-1.5">
-        <ClipboardCheck className="h-4 w-4" aria-hidden="true" /> Evaluate score
+        {rubric ? (
+          <><ListChecks className="h-4 w-4" aria-hidden="true" /> Check ECA / CCA</>
+        ) : (
+          <><ClipboardCheck className="h-4 w-4" aria-hidden="true" /> Evaluate score</>
+        )}
       </Button>
       <dialog
         ref={dialog}
