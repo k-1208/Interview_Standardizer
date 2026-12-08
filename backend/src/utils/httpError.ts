@@ -1,4 +1,5 @@
 import type { Response } from 'express';
+import { geminiHttpError } from '../config/gemini.js';
 
 /**
  * An expected, user-facing error. The message is safe to show to the client and
@@ -26,6 +27,12 @@ export const isHttpError = (error: unknown): error is HttpError => error instanc
  * `context` and replaced by `fallbackMessage` with a 500.
  */
 export const sendError = (res: Response, error: unknown, context: string, fallbackMessage: string) => {
+  // AI provider failures (quota, outage, bad key, timeout) get a clear message instead of a 500.
+  const aiError = geminiHttpError(error);
+  if (aiError) {
+    console.warn(`[${context}] AI error ${aiError.status}: ${aiError.message}`);
+    error = aiError;
+  }
   if (isHttpError(error)) {
     res.status(error.status).json({ success: false, message: error.message });
     return;
@@ -34,3 +41,7 @@ export const sendError = (res: Response, error: unknown, context: string, fallba
   console.error(`[${context}]`, error);
   res.status(500).json({ success: false, message: fallbackMessage });
 };
+
+/** A positive whole number that fits a Postgres INTEGER id (rejects NaN, 1.5, 1e12, …). */
+export const isDbId = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 2_147_483_647;

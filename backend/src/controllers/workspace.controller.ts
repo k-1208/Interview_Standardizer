@@ -1,4 +1,4 @@
-import { sendError } from '../utils/httpError.js';
+import { isDbId, sendError } from '../utils/httpError.js';
 import type { Request, Response } from 'express';
 import {
 	createWorkspaceForUser,
@@ -9,7 +9,7 @@ import {
 
 const parseId = (value: unknown) => {
 	const parsed = Number(Array.isArray(value) ? value[0] : value);
-	return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+	return isDbId(parsed) ? parsed : null;
 };
 
 export async function createWorkspace(req: Request, res: Response): Promise<void> {

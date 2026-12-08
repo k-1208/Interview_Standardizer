@@ -1,5 +1,5 @@
 import { prisma } from '../utils/prismaClient.js';
-import { GEMINI_MODEL, GEMINI_TIMEOUTS, getGeminiModel } from '../config/gemini.js';
+import { GEMINI_MODEL, GEMINI_TIMEOUTS, generateWithRetry, getGeminiModel } from '../config/gemini.js';
 import { extractJsonFromModelText, jsonToStringArray } from '../utils/helper.js';
 import { normalizeAiSummary } from '../utils/aiSummary.js';
 import { HttpError } from '../utils/httpError.js';
@@ -52,9 +52,12 @@ async function findQuestion({ workspaceId, questionId, assignedReviewerId }: Acc
   return question;
 }
 
-async function askGemini(workspaceId: number, prompt: string): Promise<Record<string, unknown>> {
+async function askGemini(workspaceId: number, prompt: string, feature: string): Promise<Record<string, unknown>> {
   const model = await getGeminiModel(workspaceId, GEMINI_MODEL, GEMINI_TIMEOUTS.questionGeneration);
-  const result = await model.generateContent(prompt);
+  const result = await generateWithRetry(model, {
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: { responseMimeType: 'application/json' },
+  }, feature);
   try {
     return JSON.parse(extractJsonFromModelText(result.response.text())) as Record<string, unknown>;
   } catch {
@@ -74,7 +77,7 @@ Question:
 ${question}
 """
 
-Return JSON only: {"question": "<the rewritten question>"}`);
+Return JSON only: {"question": "<the rewritten question>"}`, `rewrite:${mode}`);
   const rewritten = typeof parsed.question === 'string' ? parsed.question.trim() : '';
   if (!rewritten) throw new HttpError(502, 'The AI returned an empty question. Please try again.');
   return { question: rewritten.slice(0, MAX_QUESTION_LENGTH) };
@@ -118,7 +121,7 @@ Profile detail it comes from: ${item.sourceText ?? 'n/a'}
 Applicant profile (JSON):
 ${JSON.stringify(profile)}
 
-Return JSON only: {"expected_answer": "- point one\\n- point two\\n- point three"}`);
+Return JSON only: {"expected_answer": "- point one\\n- point two\\n- point three"}`, 'expectedAnswer');
   const expectedAnswer = typeof parsed.expected_answer === 'string' ? parsed.expected_answer.trim() : '';
   if (!expectedAnswer) throw new HttpError(502, 'The AI returned an empty answer. Please try again.');
   await prisma.interviewQuestion.update({ where: { id: item.id }, data: { expectedAnswer } });

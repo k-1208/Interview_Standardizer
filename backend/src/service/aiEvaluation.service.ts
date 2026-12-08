@@ -1,4 +1,4 @@
-import { GEMINI_EVALUATION_MODEL, GEMINI_TIMEOUTS, getGeminiModel } from '../config/gemini.js';
+import { GEMINI_EVALUATION_MODEL, GEMINI_TIMEOUTS, generateWithRetry, getGeminiModel } from '../config/gemini.js';
 
 interface EvaluationInput {
   /** Needed for the LLM evaluation (uses the workspace's Gemini key). */
@@ -358,7 +358,7 @@ GENERATED_RESPONSE:
 ${JSON.stringify(generatedResponse, null, 2)}
 `;
 
-  const result = await model.generateContent(prompt);
+  const result = await generateWithRetry(model, prompt, 'questionQualityCheck');
   const text = result.response.text();
   const jsonText = extractJsonFromModelText(text);
   const parsed = JSON.parse(jsonText);

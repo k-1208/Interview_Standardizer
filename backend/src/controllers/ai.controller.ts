@@ -1,4 +1,4 @@
-import { sendError } from '../utils/httpError.js';
+import { isDbId, sendError } from '../utils/httpError.js';
 import type { Request, Response } from 'express';
 import { generateInterviewQuestions } from '../service/ai.service.js';
 import { createMeetingBot } from '../service/zoomBot.service.js';
@@ -13,6 +13,11 @@ export const generateQuestions = async (req: Request, res: Response): Promise<vo
       success: false,
       message: 'Provide either candidateId or context to generate questions',
     });
+    return;
+  }
+
+  if (candidateId !== undefined && candidateId !== null && !isDbId(Number(candidateId))) {
+    res.status(400).json({ success: false, message: 'candidateId must be a valid applicant id' });
     return;
   }
 

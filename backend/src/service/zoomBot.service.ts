@@ -1,7 +1,7 @@
 import { buildRecallBotPayload, RECALL_API_BASE_URL } from '../config/recall.js';
 import { resolveApiKey } from './apiKey.service.js';
 import { HttpError } from '../utils/httpError.js';
-import { GEMINI_MODEL, GEMINI_TIMEOUTS, getGeminiModel } from '../config/gemini.js';
+import { GEMINI_MODEL, GEMINI_TIMEOUTS, generateWithRetry, getGeminiModel } from '../config/gemini.js';
 import { buildTranscriptAnalysisPrompt } from '../utils/prompt.js';
 import { extractJsonFromModelText } from '../utils/helper.js';
 import { prisma } from '../utils/prismaClient.js';
@@ -216,7 +216,7 @@ const analyzeTranscriptWithGemini = async (
 ): Promise<TranscriptAnalysisResult> => {
 	const model = await getGeminiModel(workspaceId, GEMINI_MODEL, GEMINI_TIMEOUTS.transcriptAnalysis);
 	const prompt = buildTranscriptAnalysisPrompt({ transcript });
-	const result = await model.generateContent(prompt);
+	const result = await generateWithRetry(model, prompt, 'transcriptAnalysis');
 	const text = result.response.text();
 	const jsonText = extractJsonFromModelText(text);
 	const parsed = JSON.parse(jsonText) as Partial<TranscriptAnalysisResult>;

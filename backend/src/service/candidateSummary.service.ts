@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { FinishReason, SchemaType, type ResponseSchema } from '@google/generative-ai';
-import { GEMINI_MODEL, GEMINI_TIMEOUTS, getGeminiModel, isGeminiTimeout } from '../config/gemini.js';
+import { GEMINI_MODEL, GEMINI_TIMEOUTS, generateWithRetry, geminiHttpError, getGeminiModel, isGeminiTimeout } from '../config/gemini.js';
 import { normalizeAiSummary, serializeAiSummary, type CandidateAiSummary } from '../utils/aiSummary.js';
 import { ACTIVITY_RUBRIC_VERSION, activityCriterionIds, buildActivityEvaluationPrompt, resolveActivityEvaluation, type ActivityEvidence, type ActivityValidationIssue } from '../utils/activityEvaluation.js';
 import { extractJsonFromModelText, jsonToStringArray } from '../utils/helper.js';
@@ -250,11 +250,11 @@ export async function generateCandidateEvaluation(
     const model = await getGeminiModel(workspaceId, GEMINI_MODEL);
     const providerController = new AbortController();
     providerTimer = setTimeout(() => providerController.abort(), GENERATION_TIMEOUT_MS);
-    const result = await model.generateContent({
+    const result = await generateWithRetry(model, {
       systemInstruction: instructions,
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig,
-    }, { signal: providerController.signal });
+    }, 'ecaCcaEvaluation', { signal: providerController.signal });
     clearTimeout(providerTimer);
     stage = 'validation';
     const usage = result.response.usageMetadata;
@@ -298,9 +298,12 @@ export async function generateCandidateEvaluation(
       reason = 'provider_access_denied';
       failure = new HttpError(503, 'Gemini denied access. A project administrator can check the API key and model permissions.');
     } else if (status === 429) {
-      reason = 'rate_limited';
-      retryable = true;
-      failure = new HttpError(503, 'Gemini is rate-limiting requests. Please try again later.');
+      // Daily quota: retrying today won't help, so say so instead of retrying.
+      const mapped = geminiHttpError(error);
+      const daily = Boolean(mapped?.message.includes('daily'));
+      reason = daily ? 'daily_quota' : 'rate_limited';
+      retryable = !daily;
+      failure = daily && mapped ? mapped : new HttpError(503, 'Gemini is rate-limiting requests. Please try again later.');
     } else if (status === 500 || status === 502 || status === 503 || status === 504) {
       reason = 'provider_unavailable';
       retryable = true;

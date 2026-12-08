@@ -1,9 +1,14 @@
 import { prisma } from '../utils/prismaClient.js';
 import { normalizeAiSummary } from '../utils/aiSummary.js';
-import { GEMINI_MODEL, GEMINI_TIMEOUTS, getGeminiModel } from '../config/gemini.js';
+import { SchemaType, type ResponseSchema } from '@google/generative-ai';
+import { GEMINI_MODEL, GEMINI_TIMEOUTS, generateWithRetry, getGeminiModel } from '../config/gemini.js';
 import { buildStructuredInterviewPrompt, type InterviewDifficulty } from '../utils/prompt.js';
 import { getWorkspaceQuestionInstructions } from './questionPrompt.service.js';
-import { evaluateGeneratedEndpointResponse, quickEvaluateGeneratedResponse } from './aiEvaluation.service.js';
+import {
+  evaluateGeneratedEndpointResponse,
+  quickEvaluateGeneratedResponse,
+  type EndpointEvaluation,
+} from './aiEvaluation.service.js';
 import { extractJsonFromModelText, generateToken, jsonToStringArray } from '../utils/helper.js';
 import { HttpError } from '../utils/httpError.js';
 
@@ -68,6 +73,32 @@ const CATEGORY_TO_DIMENSION: Record<string, GeneratedQuestion['dimension']> = {
   ethics: 'Intellectual Honesty',
   problem_solving: 'Decision-Making',
 };
+
+const QUESTIONS_RESPONSE_SCHEMA: ResponseSchema = {
+  type: SchemaType.OBJECT,
+  properties: {
+    questions: {
+      type: SchemaType.ARRAY,
+      items: {
+        type: SchemaType.OBJECT,
+        properties: {
+          question: { type: SchemaType.STRING },
+          dimension: { type: SchemaType.STRING, format: 'enum', enum: [...VALID_DIMENSIONS] },
+          anchor: { type: SchemaType.STRING },
+          cognitive_type: { type: SchemaType.STRING, format: 'enum', enum: [...VALID_COGNITIVE_TYPES] },
+          difficulty: { type: SchemaType.STRING, format: 'enum', enum: ['easy', 'medium', 'hard'] },
+          why_this_question: { type: SchemaType.STRING },
+          expected_answer: { type: SchemaType.STRING },
+        },
+        required: ['question', 'dimension', 'anchor', 'cognitive_type', 'difficulty', 'why_this_question', 'expected_answer'],
+      },
+    },
+  },
+  required: ['questions'],
+};
+
+/** Advisory-lock namespace for saving an applicant's question set. */
+const QUESTION_SET_LOCK = 18_811;
 
 const buildInterviewQuestionId = () => `IQ${generateToken(9)}`;
 
@@ -142,14 +173,36 @@ const generateQuestionsWithGemini = async (
     instructions: await getWorkspaceQuestionInstructions(workspaceId),
   });
 
-  const result = await model.generateContent(prompt);
-  const text = result.response.text();
-  const jsonText = extractJsonFromModelText(text);
-  const parsed = JSON.parse(jsonText) as { questions?: unknown };
+  const result = await generateWithRetry(model, {
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    // A schema makes every field (including expected_answer) required in the reply.
+    generationConfig: { responseMimeType: 'application/json', responseSchema: QUESTIONS_RESPONSE_SCHEMA },
+  }, 'questions');
+  let parsed: { questions?: unknown };
+  try {
+    parsed = JSON.parse(extractJsonFromModelText(result.response.text())) as { questions?: unknown };
+  } catch {
+    console.error('[generateQuestions] Gemini returned text that is not JSON');
+    throw new HttpError(502, 'The AI returned an unusable response. Please try again.');
+  }
   return validateQuestions(parsed.questions);
 };
 
-export const generateInterviewQuestions = async (input: GenerateInterviewQuestionsInput) => {
+export interface GenerateInterviewQuestionsResult {
+  candidateId: number | null;
+  candidateName: string;
+  role: string;
+  interviewDurationMinutes: number;
+  difficulty: InterviewDifficulty;
+  questionCount: number;
+  questions: GeneratedQuestion[];
+  evaluation: EndpointEvaluation;
+  generatedAt: string;
+}
+
+export const generateInterviewQuestions = async (
+  input: GenerateInterviewQuestionsInput
+): Promise<GenerateInterviewQuestionsResult> => {
   const desiredCount = clampQuestionCount(input.count);
   const role = (input.role || 'general').trim() || 'general';
   const difficulty: InterviewDifficulty = input.difficulty || 'medium';
@@ -340,12 +393,20 @@ export const generateInterviewQuestions = async (input: GenerateInterviewQuestio
     }));
 
     if (data.length > 0) {
-      await prisma.$transaction([
-        ...(input.regenerate
-          ? [prisma.interviewQuestion.deleteMany({ where: { candidateId: Number(input.candidateId) } })]
-          : []),
-        prisma.interviewQuestion.createMany({ data }),
-      ]);
+      const candidateId = Number(input.candidateId);
+      // One writer per applicant: two people opening the questions page at once must not
+      // end up with two sets. The second first-time generation reuses the saved set.
+      const saved = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(${QUESTION_SET_LOCK}::integer, ${candidateId}::integer)`;
+        if (input.regenerate) {
+          await tx.interviewQuestion.deleteMany({ where: { candidateId } });
+        } else if (await tx.interviewQuestion.count({ where: { candidateId } }) > 0) {
+          return false;
+        }
+        await tx.interviewQuestion.createMany({ data });
+        return true;
+      });
+      if (!saved) return generateInterviewQuestions({ ...input, regenerate: false });
     }
   }
 
@@ -359,7 +420,9 @@ export const generateInterviewQuestions = async (input: GenerateInterviewQuestio
   };
   const evaluation = quickEvaluateGeneratedResponse(evaluationInput);
 
-  if (!existingQuestions) {
+  // Optional second AI call that grades the new set; its result is only logged, so it is off
+  // by default (it costs about 40% extra per generation). Set QUESTION_QUALITY_CHECK=true to enable.
+  if (!existingQuestions && process.env.QUESTION_QUALITY_CHECK === 'true') {
     void evaluateGeneratedEndpointResponse(evaluationInput)
       .then((modelEvaluation) => {
         console.log('[generateQuestions] background evaluation', {

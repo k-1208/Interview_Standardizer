@@ -1,4 +1,4 @@
-import { sendError } from '../utils/httpError.js';
+import { sendError, isDbId } from '../utils/httpError.js';
 import type { Request, Response } from "express";
 import { getUser } from "../service/user.service.js";
 import { inviteWorkspaceMember, validateInvitationToken, acceptInvitation } from "../service/invite.service.js";
@@ -15,7 +15,7 @@ export const getProfile = async (req: Request, res: Response): Promise<void> => 
   try {
     // Fall back to the user's first workspace when the client omits/sends an invalid workspaceId
     // (e.g. race before WorkspaceContext hydrates, or stale localStorage).
-    if (!Number.isFinite(workspaceId) || workspaceId <= 0) {
+    if (!isDbId(workspaceId)) {
       const membership = await prisma.workspaceMember.findFirst({
         where: { userId: req.user.userId },
         orderBy: { joinedAt: "asc" },

@@ -1,4 +1,4 @@
-import { badRequest, forbidden, sendError } from '../utils/httpError.js';
+import { badRequest, forbidden, sendError, isDbId } from '../utils/httpError.js';
 import { getNoPaperFormsImportStatus, startNoPaperFormsImport } from '../service/nopaperformsImport.service.js';
 import { getCandidateEvaluation } from '../service/candidateEvaluation.service.js';
 import type { Request, Response } from 'express';
@@ -19,12 +19,12 @@ export async function getCandidateById(req: Request, res: Response): Promise<voi
 	const candidateId = Number(req.params.id);
 	const workspaceId = Number(req.query.workspaceId);
 
-	if (!Number.isFinite(candidateId) || candidateId <= 0) {
+	if (!isDbId(candidateId)) {
 		res.status(400).json({ success: false, message: 'Valid applicant id is required' });
 		return;
 	}
 
-	if (!Number.isFinite(workspaceId) || workspaceId <= 0) {
+	if (!isDbId(workspaceId)) {
 		res.status(400).json({ success: false, message: 'Valid workspaceId is required' });
 		return;
 	}
@@ -50,7 +50,7 @@ export async function listCandidates(req: Request, res: Response): Promise<void>
 
 	const workspaceId = Number(req.query.workspaceId);
 
-	if (!Number.isFinite(workspaceId) || workspaceId <= 0) {
+	if (!isDbId(workspaceId)) {
 		res.status(400).json({ success: false, message: 'Valid workspaceId is required' });
 		return;
 	}
@@ -111,12 +111,12 @@ export async function getCandidateTranscript(req: Request, res: Response): Promi
 	const candidateId = Number(req.params.id);
 	const workspaceId = Number(req.query.workspaceId);
 
-	if (!Number.isFinite(candidateId) || candidateId <= 0) {
+	if (!isDbId(candidateId)) {
 		res.status(400).json({ success: false, message: 'Valid applicant id is required' });
 		return;
 	}
 
-	if (!Number.isFinite(workspaceId) || workspaceId <= 0) {
+	if (!isDbId(workspaceId)) {
 		res.status(400).json({ success: false, message: 'Valid workspaceId is required' });
 		return;
 	}
@@ -143,7 +143,7 @@ export async function assignReviewer(req: Request, res: Response): Promise<void>
 	const candidateId = Number(req.params.id);
 	const { workspaceId, reviewerId } = req.body || {};
 
-	if (!Number.isFinite(candidateId) || candidateId <= 0) {
+	if (!isDbId(candidateId)) {
 		res.status(400).json({ success: false, message: 'Valid applicant id is required' });
 		return;
 	}
@@ -176,12 +176,12 @@ export async function deleteCandidate(req: Request, res: Response): Promise<void
 	const candidateId = Number(req.params.id);
 	const workspaceId = Number(req.query.workspaceId ?? req.body?.workspaceId);
 
-	if (!Number.isFinite(candidateId) || candidateId <= 0) {
+	if (!isDbId(candidateId)) {
 		res.status(400).json({ success: false, message: 'Valid applicant id is required' });
 		return;
 	}
 
-	if (!Number.isFinite(workspaceId) || workspaceId <= 0) {
+	if (!isDbId(workspaceId)) {
 		res.status(400).json({ success: false, message: 'Valid workspaceId is required' });
 		return;
 	}
