@@ -405,7 +405,7 @@ export default function SettingsPage() {
           </div>
           {canInvite ? (
             <Button
-              className="h-10 px-4 rounded-full font-medium shrink-0 self-start bg-foreground text-background hover:bg-foreground/90"
+              className="h-10 px-4 rounded-full font-medium shrink-0 self-start bg-primary text-primary-foreground hover:bg-primary/90"
               onClick={() => {
                 setInviteError("");
                 setShowInviteModal(true);

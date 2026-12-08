@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, Shield } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { resetPassword } from "@/api/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordRequirements } from "@/components/ui/password-requirements";
 import { isPasswordValid, PASSWORD_MAX_LENGTH, PASSWORD_POLICY_ERROR } from "@/lib/passwordPolicy";
+import { PlakshaBrand } from "@/components/brand/PlakshaBrand";
 
 /** The emailed link carries the token in the URL fragment (#token=…), which is never sent to servers. */
 const readTokenFromHash = () => {
@@ -55,17 +56,12 @@ export default function ResetPasswordPage() {
   };
 
   const inputClass =
-    "h-12 bg-white text-slate-900 placeholder:text-slate-400 border-slate-200 focus:border-indigo-500 rounded-lg shadow-sm";
+    "h-12 bg-white text-slate-900 placeholder:text-slate-400 border-slate-200 focus:border-primary rounded-lg shadow-sm";
 
   return (
-    <main className="auth-shell min-h-screen flex items-center justify-center p-6 bg-[#f7f8fb]">
+    <main className="auth-shell min-h-screen flex items-center justify-center p-6 bg-background">
       <div className="w-full max-w-sm slide-up">
-        <div className="flex items-center gap-3 mb-10">
-          <div className="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center">
-            <Shield className="w-4 h-4 text-white" />
-          </div>
-          <span className="text-xl font-bold text-slate-900">InterviewIQ</span>
-        </div>
+        <PlakshaBrand className="mb-10" />
 
         {done ? (
           <section aria-live="polite">
@@ -79,7 +75,7 @@ export default function ResetPasswordPage() {
             <Button
               type="button"
               onClick={() => router.push("/")}
-              className="w-full h-12 mt-8 font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-base"
+              className="w-full h-12 mt-8 font-semibold bg-primary hover:bg-primary/90 text-white rounded-lg text-base"
             >
               Sign in
             </Button>
@@ -93,7 +89,7 @@ export default function ResetPasswordPage() {
             <Button
               type="button"
               onClick={() => router.push("/forgot-password")}
-              className="w-full h-12 mt-8 font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-base"
+              className="w-full h-12 mt-8 font-semibold bg-primary hover:bg-primary/90 text-white rounded-lg text-base"
             >
               Request a new link
             </Button>
@@ -156,7 +152,7 @@ export default function ResetPasswordPage() {
 
               <Button
                 type="submit"
-                className="w-full h-12 font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-base"
+                className="w-full h-12 font-semibold bg-primary hover:bg-primary/90 text-white rounded-lg text-base"
                 disabled={isLoading || token === null}
               >
                 {isLoading ? "Saving…" : "Set new password"}
@@ -171,7 +167,7 @@ export default function ResetPasswordPage() {
           <button
             type="button"
             onClick={() => router.push("/")}
-            className="mt-8 inline-flex items-center gap-1.5 text-sm text-indigo-600 font-semibold hover:text-indigo-700"
+            className="mt-8 inline-flex items-center gap-1.5 text-sm text-primary font-semibold hover:text-primary/80"
           >
             <ArrowLeft className="w-4 h-4" /> Back to sign in
           </button>

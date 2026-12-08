@@ -2,11 +2,12 @@
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, MailCheck, Shield } from "lucide-react";
+import { ArrowLeft, MailCheck } from "lucide-react";
 import { forgotPassword } from "@/api/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PlakshaBrand } from "@/components/brand/PlakshaBrand";
 
 function ForgotPasswordContent() {
   const router = useRouter();
@@ -30,14 +31,9 @@ function ForgotPasswordContent() {
   };
 
   return (
-    <main className="auth-shell min-h-screen flex items-center justify-center p-6 bg-[#f7f8fb]">
+    <main className="auth-shell min-h-screen flex items-center justify-center p-6 bg-background">
       <div className="w-full max-w-sm slide-up">
-        <div className="flex items-center gap-3 mb-10">
-          <div className="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center">
-            <Shield className="w-4 h-4 text-white" />
-          </div>
-          <span className="text-xl font-bold text-slate-900">InterviewIQ</span>
-        </div>
+        <PlakshaBrand className="mb-10" />
 
         {sentMessage ? (
           <section aria-live="polite">
@@ -68,14 +64,14 @@ function ForgotPasswordContent() {
                   onChange={(e) => setEmail(e.target.value)}
                   autoComplete="email"
                   maxLength={150}
-                  className="h-12 bg-white text-slate-900 placeholder:text-slate-400 border-slate-200 focus:border-indigo-500 rounded-lg shadow-sm"
+                  className="h-12 bg-white text-slate-900 placeholder:text-slate-400 border-slate-200 focus:border-primary rounded-lg shadow-sm"
                   required
                 />
               </div>
 
               <Button
                 type="submit"
-                className="w-full h-12 font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-base"
+                className="w-full h-12 font-semibold bg-primary hover:bg-primary/90 text-white rounded-lg text-base"
                 disabled={isLoading}
               >
                 {isLoading ? "Sending…" : "Send reset link"}
@@ -89,7 +85,7 @@ function ForgotPasswordContent() {
         <button
           type="button"
           onClick={() => router.push("/")}
-          className="mt-8 inline-flex items-center gap-1.5 text-sm text-indigo-600 font-semibold hover:text-indigo-700"
+          className="mt-8 inline-flex items-center gap-1.5 text-sm text-primary font-semibold hover:text-primary/80"
         >
           <ArrowLeft className="w-4 h-4" /> Back to sign in
         </button>
@@ -100,7 +96,7 @@ function ForgotPasswordContent() {
 
 export default function ForgotPasswordPage() {
   return (
-    <Suspense fallback={<main className="auth-shell min-h-screen bg-[#f7f8fb]" />}>
+    <Suspense fallback={<main className="auth-shell min-h-screen bg-background" />}>
       <ForgotPasswordContent />
     </Suspense>
   );

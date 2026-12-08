@@ -168,7 +168,7 @@ const DashboardHeader = ({
         <Button
           onClick={() => router.push("/upload")}
           size="sm"
-          className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium hidden sm:flex"
+          className="gap-1.5 bg-primary hover:bg-primary/90 text-white text-xs font-medium hidden sm:flex"
         >
           <Upload className="w-3.5 h-3.5" />
           Upload PDF

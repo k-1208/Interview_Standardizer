@@ -4,44 +4,45 @@
 
 :root {
   color-scheme: light;
-  --background: #e6e8ee;
-  --surface: #f3f4f7;
-  --foreground: #111827;
+  /* Plaksha University palette (plaksha.edu.in): teal #007878, dark teal #00555A,
+     light teal #00A0B4, page grey #F2F2F2, text #333333. */
+  --background: #f2f4f4;
+  --surface: #f2f4f4;
+  --foreground: #1f2a2b;
   --card: #ffffff;
-  --card-foreground: #111827;
+  --card-foreground: #1f2a2b;
   --popover: #ffffff;
-  --popover-foreground: #111827;
-  --primary: #2563eb;
+  --popover-foreground: #1f2a2b;
+  --primary: #007878;
   --primary-foreground: #ffffff;
-  --secondary: #eceef3;
-  --secondary-foreground: #111827;
-  --muted: #eceef3;
-  --muted-foreground: #6b7280;
-  --accent: #eceef3;
-  --accent-foreground: #111827;
-  --destructive: #ef4444;
+  --secondary: #e6f2f2;
+  --secondary-foreground: #00555a;
+  --muted: #eef3f3;
+  --muted-foreground: #5f6b6c;
+  --accent: #e6f5f8;
+  --accent-foreground: #00555a;
+  --destructive: #d2323c;
   --destructive-foreground: #ffffff;
-  --border: #d7dae2;
-  --input: #d7dae2;
-  --ring: #2563eb;
+  --border: #dbe3e3;
+  --input: #cfd9d9;
+  --ring: #007878;
   --radius: 0.75rem;
 
-  --sidebar-bg: var(--surface);
-  --sidebar-fg: #4b5563;
-  --sidebar-fg-active: #111827;
-  --sidebar-muted: #9ca3af;
-  --sidebar-border: #d7dae2;
-  --sidebar-accent-bg: #4f46e5;
-  --sidebar-hover: #e7e9ef;
-  --sidebar-active: #e7e9ef;
+  /* Teal sidebar with a white pill for the active page. */
+  --sidebar-bg: #007878;
+  --sidebar-fg: rgb(255 255 255 / 0.86);
+  --sidebar-fg-active: #ffffff;
+  --sidebar-muted: rgb(255 255 255 / 0.6);
+  --sidebar-border: rgb(255 255 255 / 0.14);
+  --sidebar-accent-bg: #ffc35a;
+  --sidebar-hover: rgb(255 255 255 / 0.1);
+  --sidebar-active: #ffffff;
+  --sidebar-active-fg: #00555a;
 
-  --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.04);
-  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04);
-  --shadow-soft: 0 8px 24px -16px rgb(15 23 42 / 0.12);
-  --shadow-glow: 0 0 0 3px rgb(37 99 235 / 0.1);
-
-  --font-geist-sans: var(--font-geist-sans);
-  --font-geist-mono: var(--font-geist-mono);
+  --shadow-sm: 0 1px 2px rgb(0 60 60 / 0.05);
+  --shadow-card: 0 1px 2px rgb(0 60 60 / 0.05);
+  --shadow-soft: 0 8px 24px -16px rgb(0 60 60 / 0.16);
+  --shadow-glow: 0 0 0 3px rgb(0 120 120 / 0.12);
 }
 
 @theme inline {
@@ -73,8 +74,9 @@
   --color-sidebar-accent: var(--sidebar-accent-bg);
   --color-sidebar-hover: var(--sidebar-hover);
   --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-active-fg: var(--sidebar-active-fg);
   --color-success: #10b981;
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-open-sans);
   --font-mono: var(--font-geist-mono);
 }
 
@@ -87,7 +89,7 @@
   --card-foreground: #f4f6f8;
   --popover: #161a22;
   --popover-foreground: #f4f6f8;
-  --primary: #3b82f6;
+  --primary: #00a0b4;
   --primary-foreground: #ffffff;
   --secondary: #1c212b;
   --secondary-foreground: #f4f6f8;
@@ -99,43 +101,44 @@
   --destructive-foreground: #ffffff;
   --border: #252a34;
   --input: #252a34;
-  --ring: #3b82f6;
+  --ring: #00a0b4;
 
-  --sidebar-bg: var(--surface);
-  --sidebar-fg: #9aa3b2;
-  --sidebar-fg-active: #f4f6f8;
-  --sidebar-muted: #6b7380;
-  --sidebar-border: #252a34;
-  --sidebar-accent-bg: #6366f1;
-  --sidebar-hover: #161a22;
-  --sidebar-active: #161a22;
+  --sidebar-bg: #003c40;
+  --sidebar-fg: rgb(255 255 255 / 0.82);
+  --sidebar-fg-active: #ffffff;
+  --sidebar-muted: rgb(255 255 255 / 0.55);
+  --sidebar-border: rgb(255 255 255 / 0.1);
+  --sidebar-accent-bg: #ffc35a;
+  --sidebar-hover: rgb(255 255 255 / 0.08);
+  --sidebar-active: #e6f5f8;
+  --sidebar-active-fg: #00555a;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-open-sans), Arial, Helvetica, sans-serif;
 }
 
 .auth-shell {
   color-scheme: light;
-  --background: #f7f8fb;
-  --foreground: #0f172a;
+  --background: #f2f4f4;
+  --foreground: #1f2a2b;
   --card: #ffffff;
-  --card-foreground: #0f172a;
-  --muted: #eef1f6;
-  --muted-foreground: #64748b;
-  --border: #e2e8f0;
-  --input: #cbd5e1;
-  --primary: #4f46e5;
+  --card-foreground: #1f2a2b;
+  --muted: #eef3f3;
+  --muted-foreground: #5f6b6c;
+  --border: #dbe3e3;
+  --input: #cfd9d9;
+  --primary: #007878;
   --primary-foreground: #ffffff;
-  --ring: #4f46e5;
-  background: #f7f8fb;
-  color: #0f172a;
+  --ring: #007878;
+  background: #f2f4f4;
+  color: #1f2a2b;
 }
 
 .login-gradient {
-  background: linear-gradient(135deg, #3730a3 0%, #4c1d95 60%, #5b21b6 100%);
+  background: linear-gradient(150deg, #00555a 0%, #007878 55%, #00a0b4 100%);
   color: white;
 }
 

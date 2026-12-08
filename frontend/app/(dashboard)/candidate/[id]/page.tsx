@@ -257,7 +257,7 @@ function ActivityScoreSection({ rubric }: { rubric: ActivityRubric | undefined }
                     <li key={tier} className="flex gap-2.5">
                       <span
                         className={`mt-0.5 inline-flex h-5 min-w-9 shrink-0 items-center justify-center rounded-md px-1.5 text-[11px] font-semibold tabular-nums ${
-                          index === 0 ? "bg-foreground text-background" : "bg-muted text-muted-foreground"
+                          index === 0 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
                         }`}
                         title={index === 0 ? "Counts toward the score" : "Listed for reference"}
                       >

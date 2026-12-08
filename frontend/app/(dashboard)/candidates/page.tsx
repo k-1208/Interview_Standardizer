@@ -79,7 +79,7 @@ const readSavedView = (workspaceId: number): ListView => {
 };
 
 const filterTriggerClass =
-  "h-10 w-[148px] rounded-full bg-background border-border text-xs font-medium shadow-none";
+  "h-10 w-auto min-w-[148px] shrink-0 whitespace-nowrap rounded-full bg-background border-border text-xs font-medium shadow-none";
 
 export default function CandidateDatabasePage() {
   const router = useRouter();
@@ -473,7 +473,7 @@ export default function CandidateDatabasePage() {
               </>
             ) : null}
             <Button
-              className="h-10 px-4 rounded-full font-medium bg-foreground text-background hover:bg-foreground/90"
+              className="h-10 px-4 rounded-full font-medium bg-primary text-primary-foreground hover:bg-primary/90"
               onClick={() => router.push("/upload")}
             >
               <Plus className="w-4 h-4" /> Add applicant

@@ -10,6 +10,7 @@ import {
   Settings,
   ChevronLeft,
 } from "lucide-react";
+import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
 import { formatRole } from "@/lib/display";
@@ -52,13 +53,13 @@ const DashboardSidebar = ({ open, onToggle, userName, userRole }: DashboardSideb
           className={cn(
             "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors",
             active
-              ? "bg-sidebar-active text-sidebar-fg-active font-medium"
+              ? "bg-sidebar-active text-sidebar-active-fg font-semibold shadow-sm"
               : "text-sidebar-fg hover:text-sidebar-fg-active hover:bg-sidebar-hover",
             !open && "lg:justify-center lg:px-0"
           )}
         >
           <item.icon
-            className={cn("w-4 h-4 flex-shrink-0", active ? "text-sidebar-fg-active" : "text-sidebar-muted")}
+            className={cn("w-4 h-4 flex-shrink-0", active ? "text-sidebar-active-fg" : "text-sidebar-fg")}
             strokeWidth={1.5}
           />
           {open && <span className="whitespace-nowrap">{item.label}</span>}
@@ -69,7 +70,7 @@ const DashboardSidebar = ({ open, onToggle, userName, userRole }: DashboardSideb
   return (
     <aside
       className={cn(
-        "flex-shrink-0 flex flex-col bg-surface text-sidebar-fg border-r border-sidebar-border",
+        "flex-shrink-0 flex flex-col bg-sidebar-bg text-sidebar-fg",
         "fixed inset-y-0 left-0 z-40 lg:static",
         open ? "translate-x-0 w-60" : "-translate-x-full w-60 lg:translate-x-0 lg:w-16",
         !open && "lg:overflow-hidden"
@@ -77,16 +78,34 @@ const DashboardSidebar = ({ open, onToggle, userName, userRole }: DashboardSideb
     >
       <div
         className={cn(
-          "flex items-center h-14 px-4 border-b border-sidebar-border",
+          "flex items-center h-16 px-4 border-b border-sidebar-border",
           open ? "justify-between" : "lg:justify-center"
         )}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-amber-400 flex items-center justify-center flex-shrink-0">
-            <span className="text-white font-bold text-sm">IQ</span>
-          </div>
-          {open && (
-            <span className="text-sm font-semibold text-sidebar-fg-active whitespace-nowrap">InterviewIQ</span>
+          {open ? (
+            <div className="min-w-0">
+              <Image
+                src="/plaksha-logo-white.png"
+                alt="Plaksha University"
+                width={450}
+                height={136}
+                priority
+                className="h-8 w-auto"
+              />
+              <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-sidebar-muted whitespace-nowrap">
+                UG Admissions Interviews
+              </p>
+            </div>
+          ) : (
+            <Image
+              src="/plaksha-mark-white.png"
+              alt="Plaksha University"
+              width={136}
+              height={136}
+              priority
+              className="h-8 w-8"
+            />
           )}
         </div>
         {open && (

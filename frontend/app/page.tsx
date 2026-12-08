@@ -5,9 +5,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Eye, EyeOff, ArrowRight, Shield } from "lucide-react";
+import { Eye, EyeOff, ArrowRight } from "lucide-react";
 import { clearSessionHint, hasSessionHint, login, logout, me } from "@/api/auth";
 import { acceptInvite, emailsMatch, validateInvite } from "@/api/invite";
+import Image from "next/image";
+import { PlakshaBrand } from "@/components/brand/PlakshaBrand";
 
 function LoginPageContent() {
   const router = useRouter();
@@ -100,52 +102,44 @@ function LoginPageContent() {
     <main className="auth-shell min-h-screen flex">
       {/* Left Panel — Branding */}
       <section className="hidden lg:flex lg:w-1/2 login-gradient relative overflow-hidden items-center justify-center p-12">
-        <div className="absolute inset-0 opacity-10">
-          <div className="absolute top-20 left-20 w-72 h-72 rounded-full border border-primary-foreground/20" />
-          <div className="absolute bottom-32 right-16 w-96 h-96 rounded-full border border-primary-foreground/10" />
-          <div className="absolute top-1/2 left-1/3 w-48 h-48 rounded-full border border-primary-foreground/15" />
-        </div>
+        <Image
+          src="/plaksha-mark-white.png"
+          alt=""
+          aria-hidden
+          width={136}
+          height={136}
+          className="pointer-events-none absolute -bottom-24 -right-24 h-[28rem] w-[28rem] opacity-[0.07]"
+        />
 
         <div className="relative z-10 max-w-md">
-          <div className="flex items-center gap-3 mb-8">
-            <div className="w-10 h-10 rounded-xl bg-amber-400 flex items-center justify-center shadow-lg">
-              <Shield className="w-5 h-5 text-amber-900" />
-            </div>
-            <h1 className="text-2xl font-bold text-white">InterviewIQ</h1>
-          </div>
-          <h2 className="text-4xl font-bold text-white leading-tight mb-6">
-            Standardise your interviews.
-            <br />
-            Hire with confidence.
-          </h2>
-          <p className="text-white/65 text-lg leading-relaxed">
-            Upload applicant profiles, get AI-driven question sets, and ensure
-            every interview is fair, consistent, and insightful.
+          <PlakshaBrand inverse className="mb-12" />
+          <h1 className="text-4xl font-bold text-white leading-tight mb-5">
+            Undergraduate admissions interviews
+          </h1>
+          <p className="text-white/80 text-lg leading-relaxed">
+            Review applicants, prepare questions that fit each profile, and run
+            fair, consistent interviews for the Plaksha UG programme.
           </p>
-          <p className="text-[10px] leading-tight text-white/65 mt-4">
+          <div className="mt-8 h-1 w-16 rounded-full bg-[#ffc35a]" />
+          <p className="text-[10px] leading-tight text-white/60 mt-10">
 This website is hosted under a domain recognized by Plaksha University for departmental, research, faculty, student, and event-related digital initiatives. It is affiliated with Plaksha University but does not represent the university’s official position, views, or institutional stance. Plaksha University does not review, verify, or endorse the content published on this site prior to publication and accepts no liability for its accuracy, completeness, or currency. Responsibility for the content, maintenance, and compliance of this site rests entirely with its owner, in accordance with the Plaksha University Website Hosting Policy.</p>
         </div>
       </section>
 
       {/* Right Panel — Form */}
-      <section className="flex-1 flex items-center justify-center p-6 sm:p-12 bg-[#f7f8fb]">
+      <section className="flex-1 flex items-center justify-center p-6 sm:p-12 bg-background">
         <div className="w-full max-w-sm slide-up">
           {/* Mobile logo */}
-          <div className="flex items-center gap-3 mb-10 lg:hidden">
-            <div className="w-9 h-9 rounded-lg bg-primary flex items-center justify-center">
-              <Shield className="w-4 h-4 text-primary-foreground" />
-            </div>
-            <span className="text-xl font-bold text-foreground">InterviewIQ</span>
-          </div>
+          <PlakshaBrand className="mb-10 lg:hidden" />
 
           <header className="mb-8">
             <h2 className="text-3xl font-bold text-slate-900">
-              {inviteWorkspaceName ? "Accept invitation" : "Welcome back"}
+              {inviteWorkspaceName ? "Accept invitation" : "Sign in"}
             </h2>
             <p className="text-slate-500 mt-1">
               {inviteWorkspaceName
                 ? `Accepting invitation from ${inviteWorkspaceName}. Sign in to join this organization.`
-                : "Sign in to your account to continue"}
+                : "Use your Plaksha account to continue."}
             </p>
           </header>
 
@@ -157,11 +151,11 @@ This website is hosted under a domain recognized by Plaksha University for depar
               <Input
                 id="email"
                 type="email"
-                placeholder="you@company.com"
+                placeholder="name@plaksha.edu.in"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 readOnly={!!inviteToken && !!inviteWorkspaceName}
-                className="h-12 bg-white text-slate-900 placeholder:text-slate-400 border-slate-200 focus:border-indigo-500 rounded-lg shadow-sm"
+                className="h-12 bg-white text-slate-900 placeholder:text-slate-400 border-slate-200 focus:border-primary rounded-lg shadow-sm"
                 required
               />
             </div>
@@ -174,7 +168,7 @@ This website is hosted under a domain recognized by Plaksha University for depar
                 <button
                   type="button"
                   onClick={() => router.push(email ? `/forgot-password?email=${encodeURIComponent(email)}` : "/forgot-password")}
-                  className="text-xs text-indigo-600 hover:text-indigo-700 font-medium transition-colors"
+                  className="text-xs text-primary hover:text-primary/80 font-medium transition-colors"
                 >
                   Forgot password?
                 </button>
@@ -186,7 +180,7 @@ This website is hosted under a domain recognized by Plaksha University for depar
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="h-12 bg-white text-slate-900 placeholder:text-slate-400 border-slate-200 focus:border-indigo-500 rounded-lg shadow-sm pr-10"
+                  className="h-12 bg-white text-slate-900 placeholder:text-slate-400 border-slate-200 focus:border-primary rounded-lg shadow-sm pr-10"
                   required
                 />
                 <button
@@ -201,7 +195,7 @@ This website is hosted under a domain recognized by Plaksha University for depar
 
             <Button
               type="submit"
-              className="w-full h-12 font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-all duration-200 text-base"
+              className="w-full h-12 font-semibold bg-primary hover:bg-primary/90 text-white rounded-lg transition-all duration-200 text-base"
               disabled={isLoading}
             >
               {isLoading ? (

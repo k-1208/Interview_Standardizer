@@ -37,7 +37,7 @@ export function groupByTier(domain: Domain) {
 
 function ScoreTile({ label, score, maximum, emphasis = false }: { label: string; score: number; maximum: number; emphasis?: boolean }) {
   return (
-    <div className={`rounded-xl p-3 ${emphasis ? "bg-foreground text-background" : "bg-muted"}`}>
+    <div className={`rounded-xl p-3 ${emphasis ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
       <p className={`text-xs font-medium ${emphasis ? "text-background/70" : "text-muted-foreground"}`}>{label}</p>
       <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight">
         {score}
