@@ -1,6 +1,7 @@
 import { badRequest, forbidden, sendError, isDbId } from '../utils/httpError.js';
 import { getNoPaperFormsImportStatus, startNoPaperFormsImport } from '../service/nopaperformsImport.service.js';
 import { getCandidateEvaluation } from '../service/candidateEvaluation.service.js';
+import { getActivitySummaries } from '../service/activitySummaries.service.js';
 import type { Request, Response } from 'express';
 import {
 	getCandidateDetail,
@@ -79,6 +80,22 @@ export async function candidateEvaluation(req: Request, res: Response): Promise<
 		res.set('Cache-Control', 'no-store').status(enqueue && data.state === 'pending' ? 202 : 200).json({ success: true, data });
 	} catch (error) {
 		sendError(res, error, 'candidate/aiSummary', 'Failed to load the AI summary.');
+	}
+}
+
+export async function candidateActivitySummaries(req: Request, res: Response): Promise<void> {
+	try {
+		const candidateId = Number(req.params.id);
+		if (!isDbId(candidateId)) throw badRequest('Valid candidate id is required.');
+		if (!req.membership) throw forbidden('Workspace access is required.');
+		const regenerate: unknown = req.body?.regenerate;
+		if (regenerate !== undefined && typeof regenerate !== 'boolean') {
+			throw badRequest('Regenerate must be a boolean.');
+		}
+		const data = await getActivitySummaries(candidateId, req.membership, regenerate === true);
+		res.set('Cache-Control', 'no-store').json({ success: true, data });
+	} catch (error) {
+		sendError(res, error, 'candidate/activitySummaries', 'Failed to load the AI activity summaries.');
 	}
 }
 

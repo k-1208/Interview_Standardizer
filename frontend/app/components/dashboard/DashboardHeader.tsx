@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Menu, Bell, Search, LogOut, Plus } from "lucide-react";
+import { Menu, Search, LogOut, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ThemeToggle from "@/components/dashboard/ThemeToggle";
 import { Input } from "@/components/ui/input";
@@ -165,11 +165,6 @@ const DashboardHeader = ({
         {actions}
 
         <ThemeToggle />
-
-        <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground relative">
-          <Bell className="w-4 h-4" />
-          <span className="absolute top-2 right-2 w-2 h-2 bg-orange-500 rounded-full" />
-        </Button>
 
         <div className="w-px h-6 bg-border mx-1" />
 

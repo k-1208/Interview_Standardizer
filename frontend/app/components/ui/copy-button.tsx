@@ -24,6 +24,7 @@ export function CopyButton({
 
   const copy = async (event: React.MouseEvent) => {
     event.stopPropagation();
+    const container = event.currentTarget.closest("dialog[open]") ?? document.body;
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -32,7 +33,7 @@ export function CopyButton({
       area.value = text;
       area.style.position = "fixed";
       area.style.opacity = "0";
-      document.body.appendChild(area);
+      container.appendChild(area);
       area.select();
       document.execCommand("copy");
       area.remove();

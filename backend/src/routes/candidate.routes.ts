@@ -6,6 +6,7 @@ import {
   getCandidateTranscript,
   listCandidates,
   candidateEvaluation,
+  candidateActivitySummaries,
   importNoPaperFormsCandidates,
   assignReviewer,
   deleteCandidate,
@@ -22,6 +23,7 @@ router.get('/:id/transcript-analysis', requireAuth, requireWorkspaceAccess, getC
 router.get('/:id', requireAuth, requireWorkspaceAccess, getCandidateById);
 router.get('/:id/ai-summary', requireAuth, requireWorkspaceAccess, candidateEvaluation);
 router.post('/:id/ai-summary', requireAuth, requireWorkspaceAccess, candidateEvaluation);
+router.post('/:id/activity-summaries', requireAuth, requireWorkspaceAccess, candidateActivitySummaries);
 router.patch('/:id/status', requireAuth, requireWorkspaceAccess, updateCandidateStatus);
 router.post('/:id/assign', requireAuth, requireWorkspaceAccess, requireWorkspaceRole(['super_admin', 'admin']), assignReviewer);
 router.delete('/:id', requireAuth, requireWorkspaceAccess, requireWorkspaceRole(['super_admin', 'admin']), deleteCandidate);
