@@ -317,6 +317,27 @@ export async function requestCandidateAiSummary(candidateId: number, workspaceId
 	return raw.data;
 }
 
+export type ActivitySummaries = { eca: string; cca: string; leadership: string };
+
+export async function requestActivitySummaries(candidateId: number, workspaceId: number, signal: AbortSignal, regenerate = false) {
+	const response = await fetch(`${BACKEND_BASE_URL}/api/candidates/${candidateId}/activity-summaries`, {
+		method: 'POST',
+		credentials: 'include',
+		signal,
+		headers: {
+			'Content-Type': 'application/json',
+			'ngrok-skip-browser-warning': 'true',
+			'X-Requested-With': 'XMLHttpRequest',
+		},
+		body: JSON.stringify({ workspaceId, regenerate }),
+	});
+	const raw = await response.json().catch(() => ({})) as ApiResponse<ActivitySummaries>;
+	if (!response.ok || !raw.success || !raw.data) {
+		throw new Error(raw.message || 'The AI activity summaries could not be loaded.');
+	}
+	return raw.data;
+}
+
 export const getCandidateTranscriptAnalysis = async (candidateId: number, workspaceId: number) => {
 	const response = await fetch(
 		`${BACKEND_BASE_URL}/api/candidates/${candidateId}/transcript-analysis?workspaceId=${workspaceId}`,

@@ -1,16 +1,20 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ClipboardCheck, ListChecks, LoaderCircle, X } from "lucide-react";
+import { ClipboardCheck, ListChecks, LoaderCircle, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
-import { requestCandidateAiSummary, type CandidateAiSummary } from "@/api/candidate";
+import { requestActivitySummaries, requestCandidateAiSummary, type ActivitySummaries, type CandidateAiSummary } from "@/api/candidate";
 
 type Rubric = NonNullable<CandidateAiSummary["activityRubric"]>;
 type EvaluationState =
   | { status: "idle" | "loading" | "unavailable" }
   | { status: "ready"; rubric: Rubric }
   | { status: "error"; message: string };
+type SummariesState =
+  | { status: "loading"; summaries?: ActivitySummaries }
+  | { status: "ready"; summaries: ActivitySummaries }
+  | { status: "error"; message: string; summaries?: ActivitySummaries };
 
 const sourceLabels: Record<string, string> = {
   activity: "Activity",
@@ -36,6 +40,18 @@ export function groupByTier(domain: Domain) {
   return [...tiers.entries()].sort(([left], [right]) => right - left);
 }
 
+function EvaluationSummary({ label, text, className }: { label: string; text: string; className: string }) {
+  return (
+    <section aria-label={label} className={`px-4 py-3 ${className}`}>
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-sm font-semibold">{label}</h4>
+        <CopyButton text={text} label={`Copy ${label}`} className="-my-1 -mr-1" />
+      </div>
+      <p className="mt-1 whitespace-pre-line break-words text-sm leading-relaxed text-foreground/85">{text}</p>
+    </section>
+  );
+}
+
 function ScoreTile({ label, score, maximum, emphasis = false }: { label: string; score: number; maximum: number; emphasis?: boolean }) {
   return (
     <div className={`rounded-xl p-3 ${emphasis ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
@@ -48,7 +64,7 @@ function ScoreTile({ label, score, maximum, emphasis = false }: { label: string;
   );
 }
 
-function DomainDetails({ label, domain }: { label: "ECA" | "CCA"; domain: Domain }) {
+function DomainDetails({ label, domain, summary }: { label: "ECA" | "CCA"; domain: Domain; summary?: string }) {
   const tiers = groupByTier(domain);
   return (
     <section className="rounded-xl border border-border bg-card">
@@ -58,6 +74,7 @@ function DomainDetails({ label, domain }: { label: "ECA" | "CCA"; domain: Domain
           {domain.score}/{domain.maximum}
         </span>
       </div>
+      {summary && <EvaluationSummary label={`${label} summary`} text={summary} className="border-b border-border" />}
       {tiers.length === 0 ? (
         <p className="px-4 py-3 text-sm text-muted-foreground">No achievements in the application meet a {label} tier.</p>
       ) : (
@@ -114,9 +131,45 @@ function DomainDetails({ label, domain }: { label: "ECA" | "CCA"; domain: Domain
   );
 }
 
-function RubricDetails({ rubric }: { rubric: Rubric }) {
+function RubricDetails({ rubric, candidateId, workspaceId }: { rubric: Rubric; candidateId: number; workspaceId: number }) {
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<SummariesState>({ status: "loading" });
+  const { summaries } = state;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    requestActivitySummaries(candidateId, workspaceId, controller.signal, attempt > 0)
+      .then((summaries) => {
+        if (!controller.signal.aborted) setState({ status: "ready", summaries });
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setState((current) => ({
+            status: "error",
+            summaries: current.summaries,
+            message: error instanceof Error ? error.message : "Could not generate activity summaries.",
+          }));
+        }
+      });
+    return () => controller.abort();
+  }, [attempt, candidateId, workspaceId]);
+
   return (
     <div className="space-y-4">
+      <div className="flex justify-end">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={state.status === "loading"}
+          onClick={() => {
+            setState((current) => ({ status: "loading", summaries: current.summaries }));
+            setAttempt((current) => current + 1);
+          }}
+        >
+          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          Regenerate summaries
+        </Button>
+      </div>
       <div className="grid grid-cols-3 gap-2">
         <ScoreTile label="Total" score={rubric.total.score} maximum={rubric.total.maximum} emphasis />
         <ScoreTile label="ECA" score={rubric.eca.score} maximum={rubric.eca.maximum} />
@@ -126,8 +179,20 @@ function RubricDetails({ rubric }: { rubric: Rubric }) {
         Each domain scores the highest tier reached. Every other qualifying achievement is listed under its tier for
         reference. This is an AI assessment for reviewers to verify.
       </p>
-      <DomainDetails label="ECA" domain={rubric.eca} />
-      <DomainDetails label="CCA" domain={rubric.cca} />
+      {state.status === "loading" && (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <LoaderCircle className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
+          Generating ECA, CCA and leadership summaries…
+        </p>
+      )}
+      {state.status === "error" && (
+        <p role="alert" className="text-sm">{state.message}</p>
+      )}
+      <DomainDetails label="ECA" domain={rubric.eca} summary={summaries?.eca} />
+      <DomainDetails label="CCA" domain={rubric.cca} summary={summaries?.cca} />
+      {summaries && (
+        <EvaluationSummary label="Leadership summary" text={summaries.leadership} className="rounded-xl border border-border bg-card" />
+      )}
       {rubric.reviewNotes.length ? (
         <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-500/30 dark:bg-amber-500/10">
           <h3 className="mb-2 text-sm font-semibold text-amber-900 dark:text-amber-300">For the reviewer to check</h3>
@@ -155,6 +220,7 @@ export default function CandidateScoreEvaluation({
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
+  const [hasOpened, setHasOpened] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<EvaluationState>({ status: "idle" });
 
@@ -165,6 +231,7 @@ export default function CandidateScoreEvaluation({
 
   function openPanel() {
     dialog.current?.showModal();
+    setHasOpened(true);
     if (!savedRubric && state.status === "idle") evaluate();
   }
 
@@ -237,7 +304,7 @@ export default function CandidateScoreEvaluation({
             </Button>
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">
-            {rubric ? <RubricDetails rubric={rubric} /> : state.status === "error" ? (
+            {rubric ? hasOpened && <RubricDetails rubric={rubric} candidateId={candidateId} workspaceId={workspaceId} /> : state.status === "error" ? (
               <div className="space-y-3">
                 <p role="alert" className="text-sm text-foreground">{state.message}</p>
                 <Button variant="outline" size="sm" onClick={evaluate}>Try again</Button>
