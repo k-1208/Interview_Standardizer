@@ -397,7 +397,8 @@ export const generateInterviewQuestions = async (
       // One writer per applicant: two people opening the questions page at once must not
       // end up with two sets. The second first-time generation reuses the saved set.
       const saved = await prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(${QUESTION_SET_LOCK}::integer, ${candidateId}::integer)`;
+        // pg_advisory_xact_lock returns void, which Prisma can't read back: select a constant instead.
+        await tx.$queryRaw`SELECT 1::int AS locked FROM pg_advisory_xact_lock(${QUESTION_SET_LOCK}::integer, ${candidateId}::integer)`;
         if (input.regenerate) {
           await tx.interviewQuestion.deleteMany({ where: { candidateId } });
         } else if (await tx.interviewQuestion.count({ where: { candidateId } }) > 0) {
