@@ -285,6 +285,15 @@ export const retrieveBot = async (payload: RecallWebhookPayload): Promise<Recall
 		return { handled: false, message: 'Transcript not available yet' };
 	}
 
+	// Recall can deliver bot.done more than once; don't re-run the AI analysis or save a duplicate.
+	const existing = await prisma.transcriptAnalysis.findFirst({
+		where: { candidateId: candidate.id, transcriptId },
+		select: { id: true },
+	});
+	if (existing) {
+		return { handled: true, message: 'Transcript already analyzed' };
+	}
+
 	const transcriptResponse = await fetch(
 		`${RECALL_API_BASE_URL}/transcript/${encodeURIComponent(transcriptId)}/`,
 		{ headers: recallHeaders(recallApiKey) }
