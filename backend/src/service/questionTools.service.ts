@@ -4,7 +4,7 @@ import { extractJsonFromModelText, jsonToStringArray } from '../utils/helper.js'
 import { normalizeAiSummary } from '../utils/aiSummary.js';
 import { HttpError } from '../utils/httpError.js';
 
-export const REWRITE_MODES = ['shorter', 'simpler', 'hindi'] as const;
+export const REWRITE_MODES = ['shorter', 'simpler'] as const;
 export type RewriteMode = (typeof REWRITE_MODES)[number];
 
 const MAX_QUESTION_LENGTH = 1_000;
@@ -14,8 +14,6 @@ const REWRITE_INSTRUCTIONS: Record<RewriteMode, string> = {
     'Make it noticeably shorter (about half the words, 25 words at most) while asking the same thing at the same depth. Keep the reference to the applicant\'s specific project or choice.',
   simpler:
     'Rewrite it in plain, everyday English that is easy to read aloud to a 17-18 year old who may speak English as a second language. Short sentences, no jargon. Same meaning and same depth.',
-  hindi:
-    'Translate it into simple, conversational Hindi in Devanagari script, the way an interviewer would say it aloud. Keep technical terms and project names in English where Hindi speakers usually do. Same meaning and same depth.',
 };
 
 type Access = { workspaceId: number; questionId: string; assignedReviewerId?: number };

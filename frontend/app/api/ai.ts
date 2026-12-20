@@ -116,7 +116,7 @@ export interface InterviewQuestion {
   expectedAnswer: string | null;
 }
 
-export type RewriteMode = "shorter" | "simpler" | "hindi";
+export type RewriteMode = "shorter" | "simpler";
 
 const postJson = async <T>(path: string, method: "POST" | "PATCH", body: Record<string, unknown>): Promise<T> => {
   const response = await fetch(`${BACKEND_BASE_URL}${path}`, {

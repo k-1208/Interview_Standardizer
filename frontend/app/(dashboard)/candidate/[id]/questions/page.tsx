@@ -8,7 +8,6 @@ import {
   ChevronDown,
   GraduationCap,
   Info,
-  Languages,
   Lightbulb,
   Loader2,
   RefreshCw,
@@ -56,7 +55,6 @@ const difficultyLabel: Record<InterviewQuestion["difficulty"], string> = { easy:
 const REWRITE_ACTIONS: Array<{ mode: RewriteMode; label: string; icon: React.ElementType }> = [
   { mode: "shorter", label: "Shorten", icon: Scissors },
   { mode: "simpler", label: "Simpler English", icon: Type },
-  { mode: "hindi", label: "Hindi", icon: Languages },
 ];
 
 type PerQuestion = {
@@ -298,7 +296,7 @@ export default function AIQuestionsPage() {
           <Info className="h-3.5 w-3.5" /> How to use this page
         </p>
         <ol className="list-decimal space-y-1 pl-4">
-          <li>Read the question aloud. If it doesn&rsquo;t land, use <b>Shorten</b>, <b>Simpler English</b> or <b>Hindi</b>.</li>
+          <li>Read the question aloud. If it doesn&rsquo;t land, use <b>Shorten</b> or <b>Simpler English</b>.</li>
           <li>
             Open <b>Detailed view</b> for what it assesses, the profile detail it comes from, why it was asked, and{" "}
             <b>what a strong answer covers</b>.
