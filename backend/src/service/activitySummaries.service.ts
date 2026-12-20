@@ -52,14 +52,19 @@ const domainSchema: ResponseSchema = {
 
 function formatDomain(value: unknown, evidence: DomainEvidence, label: string) {
   if (!Array.isArray(value)) return null;
-  const remaining = new Set(evidence.map(({ id }) => id));
+  const known = new Set(evidence.map(({ id }) => id));
+  const remaining = new Set(known);
   const lines: string[] = [];
   for (const raw of value) {
     if (!raw || typeof raw !== 'object') return null;
     const { sourceIds, facts } = raw as Record<string, unknown>;
     if (!Array.isArray(sourceIds) || !sourceIds.length || !isText(facts, 700)) return null;
+    // An ID may back more than one entry: two rated awards often come from the same
+    // reported activity, and the model rightly cites it for both. Every ID must still
+    // be covered, and unknown IDs are rejected.
     for (const id of sourceIds) {
-      if (typeof id !== 'string' || !remaining.delete(id)) return null;
+      if (typeof id !== 'string' || !known.has(id)) return null;
+      remaining.delete(id);
     }
     lines.push(facts.trim().replace(/\s+/g, ' '));
   }
