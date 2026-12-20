@@ -1,7 +1,7 @@
 import { prisma } from '../utils/prismaClient.js';
 import { normalizeAiSummary } from '../utils/aiSummary.js';
 import { SchemaType, type ResponseSchema } from '@google/generative-ai';
-import { GEMINI_MODEL, GEMINI_TIMEOUTS, generateWithRetry, getGeminiModel } from '../config/gemini.js';
+import { GEMINI_TIMEOUTS, generateWithRetry, getAiModel } from '../config/gemini.js';
 import { buildStructuredInterviewPrompt, type InterviewDifficulty } from '../utils/prompt.js';
 import { getWorkspaceQuestionInstructions } from './questionPrompt.service.js';
 import {
@@ -163,7 +163,7 @@ const generateQuestionsWithGemini = async (
   difficulty: InterviewDifficulty,
   workspaceId: number
 ) => {
-  const model = await getGeminiModel(workspaceId, GEMINI_MODEL, GEMINI_TIMEOUTS.questionGeneration);
+  const model = await getAiModel(workspaceId, 'default', GEMINI_TIMEOUTS.questionGeneration);
 
   const prompt = buildStructuredInterviewPrompt({
     parsedResumeData,

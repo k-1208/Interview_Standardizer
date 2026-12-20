@@ -1,17 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Eye, EyeOff, KeyRound } from "lucide-react";
+import { Eye, EyeOff, KeyRound, Sparkles } from "lucide-react";
 import {
   getWorkspaceApiKeys,
   removeWorkspaceApiKey,
+  updateWorkspaceAiProvider,
   updateWorkspaceApiKey,
+  type AiProvider,
   type ApiKeyProvider,
   type WorkspaceApiKeysResponse,
 } from "@/api/apiKeys";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DataPanel } from "@/components/ui/data-panel";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
 const SOURCE_BADGE: Record<"workspace" | "server" | "none", { label: string; className: string }> = {
@@ -29,6 +32,8 @@ const SOURCE_BADGE: Record<"workspace" | "server" | "none", { label: string; cla
   },
 };
 
+const SERVER_DEFAULT = "server-default";
+
 const formatDate = (value: string) =>
   new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -42,6 +47,8 @@ export function ApiKeysPanel({ workspaceId }: { workspaceId: number }) {
   const [busy, setBusy] = useState<ApiKeyProvider | null>(null);
   const [rowError, setRowError] = useState<{ provider: ApiKeyProvider; message: string } | null>(null);
   const [notice, setNotice] = useState("");
+  const [providerBusy, setProviderBusy] = useState(false);
+  const [providerError, setProviderError] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -105,6 +112,27 @@ export function ApiKeysPanel({ workspaceId }: { workspaceId: number }) {
     }
   };
 
+  const changeAiProvider = async (value: string) => {
+    const provider = value === SERVER_DEFAULT ? null : (value as AiProvider);
+    try {
+      setProviderBusy(true);
+      setProviderError("");
+      setNotice("");
+      const ai = await updateWorkspaceAiProvider(workspaceId, provider);
+      setData((current) => (current ? { ...current, ai } : current));
+      const label = ai.options.find((option) => option.provider === ai.provider)?.label ?? ai.provider;
+      setNotice(`AI features now use ${label}.`);
+    } catch (error) {
+      setProviderError(error instanceof Error ? error.message : "Failed to change the AI provider");
+    } finally {
+      setProviderBusy(false);
+    }
+  };
+
+  const ai = data?.ai;
+  const labelFor = (provider: AiProvider) => ai?.options.find((option) => option.provider === provider)?.label ?? provider;
+  const isAiKey = (provider: ApiKeyProvider): provider is AiProvider => provider === "gemini" || provider === "openai";
+
   return (
     <DataPanel className="p-6 space-y-5">
       <div>
@@ -127,6 +155,40 @@ export function ApiKeysPanel({ workspaceId }: { workspaceId: number }) {
 
       {!data && !loadError ? <div className="h-28 rounded-xl bg-muted animate-pulse" /> : null}
 
+      {ai ? (
+        <div className="rounded-xl border border-border/70 p-4 space-y-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-foreground flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-muted-foreground" strokeWidth={1.5} /> AI provider
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Which service generates summaries, interview questions and transcript analysis. Its API key below is
+                used, or the server default key if the workspace has none.
+              </p>
+            </div>
+            <Select
+              value={ai.source === "workspace" ? ai.provider : SERVER_DEFAULT}
+              onValueChange={changeAiProvider}
+              disabled={providerBusy}
+            >
+              <SelectTrigger className="sm:w-56 shrink-0" aria-label="AI provider">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={SERVER_DEFAULT}>Server default ({labelFor(ai.serverDefault)})</SelectItem>
+                {ai.options.map((option) => (
+                  <SelectItem key={option.provider} value={option.provider}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {providerError ? <p className="text-xs text-red-600 dark:text-red-400">{providerError}</p> : null}
+        </div>
+      ) : null}
+
       <div className="divide-y divide-border/70">
         {data?.keys.map((key) => {
           const badge = SOURCE_BADGE[key.source];
@@ -141,6 +203,11 @@ export function ApiKeysPanel({ workspaceId }: { workspaceId: number }) {
                     <span className={cn("inline-flex rounded-md border px-2 py-0.5 text-[11px] font-medium", badge.className)}>
                       {badge.label}
                     </span>
+                    {ai && isAiKey(key.provider) && ai.provider === key.provider ? (
+                      <span className="inline-flex rounded-md border border-sky-500/20 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-400">
+                        Active AI provider
+                      </span>
+                    ) : null}
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">{key.description}</p>
                   {key.maskedValue ? (

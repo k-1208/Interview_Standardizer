@@ -1,5 +1,5 @@
 import { prisma } from '../utils/prismaClient.js';
-import { GEMINI_MODEL, GEMINI_TIMEOUTS, generateWithRetry, getGeminiModel } from '../config/gemini.js';
+import { GEMINI_TIMEOUTS, generateWithRetry, getAiModel } from '../config/gemini.js';
 import { extractJsonFromModelText, jsonToStringArray } from '../utils/helper.js';
 import { normalizeAiSummary } from '../utils/aiSummary.js';
 import { HttpError } from '../utils/httpError.js';
@@ -53,7 +53,7 @@ async function findQuestion({ workspaceId, questionId, assignedReviewerId }: Acc
 }
 
 async function askGemini(workspaceId: number, prompt: string, feature: string): Promise<Record<string, unknown>> {
-  const model = await getGeminiModel(workspaceId, GEMINI_MODEL, GEMINI_TIMEOUTS.questionGeneration);
+  const model = await getAiModel(workspaceId, 'default', GEMINI_TIMEOUTS.questionGeneration);
   const result = await generateWithRetry(model, {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: { responseMimeType: 'application/json' },

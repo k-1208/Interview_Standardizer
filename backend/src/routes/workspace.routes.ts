@@ -7,7 +7,7 @@ import {
 	removeMember,
 	updateMemberRole,
 } from '../controllers/workspace.controller.js';
-import { deleteApiKey, listApiKeys, updateApiKey } from '../controllers/apiKey.controller.js';
+import { deleteApiKey, listApiKeys, updateAiProvider, updateApiKey } from '../controllers/apiKey.controller.js';
 import { deleteQuestionPrompt, getQuestionPrompt, updateQuestionPrompt } from '../controllers/questionPrompt.controller.js';
 
 const router = Router();
@@ -59,6 +59,7 @@ const adminOnly = [
 router.get('/:workspaceId/api-keys', ...adminOnly, listApiKeys);
 router.put('/:workspaceId/api-keys/:provider', ...adminOnly, updateApiKey);
 router.delete('/:workspaceId/api-keys/:provider', ...adminOnly, deleteApiKey);
+router.put('/:workspaceId/ai-provider', ...adminOnly, updateAiProvider);
 
 // ─── Interview question prompt (super_admin only) ───────────────────────────
 const superAdminOnly = [

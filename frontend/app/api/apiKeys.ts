@@ -1,7 +1,17 @@
 const BACKEND_BASE_URL =
 	process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
-export type ApiKeyProvider = 'gemini' | 'recall';
+export type ApiKeyProvider = 'gemini' | 'openai' | 'recall';
+export type AiProvider = 'gemini' | 'openai';
+
+export interface WorkspaceAiProviderSetting {
+	/** The provider AI features use: the workspace's choice, else the server default. */
+	provider: AiProvider;
+	/** workspace = chosen in Settings; server = following the server default */
+	source: 'workspace' | 'server';
+	serverDefault: AiProvider;
+	options: { provider: AiProvider; label: string }[];
+}
 
 export interface WorkspaceApiKey {
 	provider: ApiKeyProvider;
@@ -17,6 +27,7 @@ export interface WorkspaceApiKey {
 
 export interface WorkspaceApiKeysResponse {
 	encryptionConfigured: boolean;
+	ai: WorkspaceAiProviderSetting;
 	keys: WorkspaceApiKey[];
 }
 
@@ -55,4 +66,11 @@ export const updateWorkspaceApiKey = (workspaceId: number, provider: ApiKeyProvi
 export const removeWorkspaceApiKey = (workspaceId: number, provider: ApiKeyProvider) =>
 	request<{ provider: ApiKeyProvider; removed: boolean }>(`/api/workspaces/${workspaceId}/api-keys/${provider}`, {
 		method: 'DELETE',
+	});
+
+/** Pass null to follow the server default again. */
+export const updateWorkspaceAiProvider = (workspaceId: number, provider: AiProvider | null) =>
+	request<WorkspaceAiProviderSetting>(`/api/workspaces/${workspaceId}/ai-provider`, {
+		method: 'PUT',
+		body: JSON.stringify({ provider }),
 	});

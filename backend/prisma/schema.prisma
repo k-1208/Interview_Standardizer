@@ -58,6 +58,12 @@ enum InvitationStatus {
 enum ApiKeyProvider {
   gemini
   recall
+  openai
+}
+
+enum AiProvider {
+  gemini
+  openai
 }
 
 enum ResumeFileStatus {
@@ -77,6 +83,8 @@ model Workspace {
   /// Custom interview-question instructions (Settings); null = built-in default.
   questionPrompt          String?   @db.Text
   questionPromptUpdatedAt DateTime?
+  /// AI provider chosen in Settings → API keys; null = server default (AI_PROVIDER).
+  aiProvider  AiProvider?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 

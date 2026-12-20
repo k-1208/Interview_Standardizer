@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { FinishReason, SchemaType, type ResponseSchema } from '@google/generative-ai';
-import { GEMINI_MODEL, GEMINI_TIMEOUTS, generateWithRetry, geminiHttpError, getGeminiModel, isGeminiTimeout } from '../config/gemini.js';
+import { GEMINI_MODEL, GEMINI_TIMEOUTS, generateWithRetry, aiHttpError, getAiModel, isAiTimeout, isQuotaExhausted } from '../config/gemini.js';
 import { normalizeAiSummary, serializeAiSummary, type CandidateAiSummary } from '../utils/aiSummary.js';
 import { ACTIVITY_RUBRIC_VERSION, activityCriterionIds, buildActivityEvaluationPrompt, resolveActivityEvaluation, type ActivityEvidence, type ActivityValidationIssue } from '../utils/activityEvaluation.js';
 import { extractJsonFromModelText, jsonToStringArray } from '../utils/helper.js';
@@ -97,7 +97,7 @@ function parseSummary(response: string, sources: ActivityEvidence[], lowOpportun
   if (!activityRubric) throw new HttpError(502, 'The AI assessment did not match the rubric or its cited evidence. Please try again.');
   if (cached) return { ...cached, activityRubric };
   if (!parsed || typeof parsed !== 'object' || !('summary' in parsed) || typeof parsed.summary !== 'string' || !parsed.summary.trim()) {
-    throw new HttpError(502, 'Gemini returned an invalid AI summary. Please try again.');
+    throw new HttpError(502, 'The AI returned an invalid summary. Please try again.');
   }
   return {
     summary: parsed.summary.trim().slice(0, 1_500),
@@ -204,6 +204,7 @@ export async function generateCandidateEvaluation(
   const evaluationId = randomUUID();
   const startedAt = performance.now();
   let stage = 'provider';
+  let modelName: string | undefined;
   const log = (level: 'info' | 'warn', event: string, fields: Record<string, unknown> = {}) => {
     console[level](JSON.stringify({
       timestamp: new Date().toISOString(),
@@ -211,7 +212,7 @@ export async function generateCandidateEvaluation(
       evaluationId,
       workspaceId,
       candidateId,
-      model: GEMINI_MODEL,
+      model: modelName,
       rubricVersion: ACTIVITY_RUBRIC_VERSION,
       jobId: job.id,
       attempt: job.attempt,
@@ -242,12 +243,13 @@ export async function generateCandidateEvaluation(
   });
   let providerTimer: NodeJS.Timeout | undefined;
   try {
+    const model = await getAiModel(workspaceId);
+    modelName = model.model.replace(/^models\//, '');
     log('info', 'provider_request', {
       timeoutMs: GENERATION_TIMEOUT_MS, promptChars: prompt.length + instructions.length, evidenceItems: activitySources.length,
       queueWaitMs: Date.now() - job.queuedAt,
       reuseNarrative: Boolean(cached), thinkingLevel: THINKING_LEVEL,
     });
-    const model = await getGeminiModel(workspaceId, GEMINI_MODEL);
     const providerController = new AbortController();
     providerTimer = setTimeout(() => providerController.abort(), GENERATION_TIMEOUT_MS);
     const result = await generateWithRetry(model, {
@@ -280,7 +282,7 @@ export async function generateCandidateEvaluation(
     let reason = stage;
     let retryable = false;
     let failure = new HttpError(502, 'The AI evaluation could not be generated. Please try again.');
-    if (isGeminiTimeout(error)) {
+    if (isAiTimeout(error)) {
       reason = 'timeout';
       retryable = true;
       failure = new HttpError(504, 'AI evaluation timed out. Please try again.');
@@ -293,21 +295,21 @@ export async function generateCandidateEvaluation(
       reason = 'invalid_json';
     } else if (status === 402) {
       reason = 'billing';
-      failure = new HttpError(503, 'Gemini credits are depleted. A project administrator must restore billing before the evaluation can run.');
+      failure = new HttpError(503, 'The AI provider\'s credits are depleted. A project administrator must restore billing before the evaluation can run.');
     } else if (status === 401 || status === 403) {
       reason = 'provider_access_denied';
-      failure = new HttpError(503, 'Gemini denied access. A project administrator can check the API key and model permissions.');
+      failure = new HttpError(503, 'The AI provider denied access. A project administrator can check the API key and model permissions (Settings → API keys).');
     } else if (status === 429) {
       // Daily quota: retrying today won't help, so say so instead of retrying.
-      const mapped = geminiHttpError(error);
-      const daily = Boolean(mapped?.message.includes('daily'));
+      const mapped = aiHttpError(error);
+      const daily = isQuotaExhausted(error);
       reason = daily ? 'daily_quota' : 'rate_limited';
       retryable = !daily;
-      failure = daily && mapped ? mapped : new HttpError(503, 'Gemini is rate-limiting requests. Please try again later.');
+      failure = daily && mapped ? mapped : new HttpError(503, 'The AI provider is rate-limiting requests. Please try again later.');
     } else if (status === 500 || status === 502 || status === 503 || status === 504) {
       reason = 'provider_unavailable';
       retryable = true;
-      failure = new HttpError(503, 'Gemini is temporarily unavailable. Please try again in a moment.');
+      failure = new HttpError(503, 'The AI provider is temporarily unavailable. Please try again in a moment.');
     }
     // Provider errors can echo inputs. Log statuses and timings only.
     log('warn', 'failed', {

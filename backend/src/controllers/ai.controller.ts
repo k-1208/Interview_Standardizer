@@ -2,7 +2,7 @@ import { isDbId, sendError } from '../utils/httpError.js';
 import type { Request, Response } from 'express';
 import { generateInterviewQuestions } from '../service/ai.service.js';
 import { createMeetingBot } from '../service/zoomBot.service.js';
-import { isGeminiTimeout } from '../config/gemini.js';
+import { isAiTimeout } from '../config/gemini.js';
 import { REWRITE_MODES, generateExpectedAnswer, rewriteQuestion, updateQuestionText } from '../service/questionTools.service.js';
 
 export const generateQuestions = async (req: Request, res: Response): Promise<void> => {
@@ -52,7 +52,7 @@ export const generateQuestions = async (req: Request, res: Response): Promise<vo
 
     res.status(200).json({ success: true, data });
   } catch (err) {
-    if (isGeminiTimeout(err)) {
+    if (isAiTimeout(err)) {
       res.status(504).json({
         success: false,
         message: 'Question generation took too long. Please try again.',
@@ -104,7 +104,7 @@ const questionAccess = (req: Request) => ({
 });
 
 const sendQuestionToolError = (res: Response, err: unknown, scope: string, fallback: string) => {
-  if (isGeminiTimeout(err)) {
+  if (isAiTimeout(err)) {
     res.status(504).json({ success: false, message: 'The AI took too long. Please try again.' });
     return;
   }

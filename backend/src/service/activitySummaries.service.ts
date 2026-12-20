@@ -1,5 +1,5 @@
 import { SchemaType, type ResponseSchema } from '@google/generative-ai';
-import { GEMINI_MODEL, GEMINI_TIMEOUTS, geminiHttpError, generateWithRetry, getGeminiModel } from '../config/gemini.js';
+import { GEMINI_MODEL, GEMINI_TIMEOUTS, aiHttpError, generateWithRetry, getAiModel } from '../config/gemini.js';
 import type { WorkspaceMembershipInfo } from '../middleware/tenant.middleware.js';
 import { normalizeAiSummary } from '../utils/aiSummary.js';
 import { extractJsonFromModelText, jsonToStringArray } from '../utils/helper.js';
@@ -80,7 +80,7 @@ async function generateSummaries(workspaceId: number, evidence: SummaryEvidence)
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), GEMINI_TIMEOUTS.evaluation);
   try {
-    const model = await getGeminiModel(workspaceId, GEMINI_MODEL);
+    const model = await getAiModel(workspaceId);
     const { response } = await generateWithRetry(model, {
       systemInstruction: instructions,
       contents: [{ role: 'user', parts: [{ text: JSON.stringify(evidence) }] }],
@@ -105,7 +105,7 @@ async function generateSummaries(workspaceId: number, evidence: SummaryEvidence)
     return summaries;
   } catch (error) {
     if (error instanceof HttpError) throw error;
-    throw geminiHttpError(error) ?? new HttpError(502, 'The AI activity summaries could not be generated. Please try again.');
+    throw aiHttpError(error) ?? new HttpError(502, 'The AI activity summaries could not be generated. Please try again.');
   } finally {
     clearTimeout(timeout);
   }

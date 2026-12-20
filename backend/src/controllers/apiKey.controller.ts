@@ -4,6 +4,7 @@ import {
   isApiKeyProvider,
   listWorkspaceApiKeys,
   removeWorkspaceApiKey,
+  setWorkspaceAiProvider,
   setWorkspaceApiKey,
 } from '../service/apiKey.service.js';
 
@@ -46,5 +47,15 @@ export async function deleteApiKey(req: Request, res: Response): Promise<void> {
     res.status(200).json({ success: true, data });
   } catch (error) {
     sendError(res, error, 'apiKeys/delete', 'Failed to remove API key');
+  }
+}
+
+export async function updateAiProvider(req: Request, res: Response): Promise<void> {
+  try {
+    const value = req.body?.provider ?? null;
+    const data = await setWorkspaceAiProvider(req.membership!.workspaceId, value, req.user!.userId);
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    sendError(res, error, 'apiKeys/aiProvider', 'Failed to update the AI provider');
   }
 }

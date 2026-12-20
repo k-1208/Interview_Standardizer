@@ -1,9 +1,9 @@
 import { prisma } from '../utils/prismaClient.js';
 import { HttpError } from '../utils/httpError.js';
 import { decryptSecret, encryptSecret, isSecretBoxConfigured } from '../utils/secretBox.js';
-import type { ApiKeyProvider } from '../../generated/prisma/enums.js';
+import type { AiProvider, ApiKeyProvider } from '../../generated/prisma/enums.js';
 
-export type { ApiKeyProvider };
+export type { AiProvider, ApiKeyProvider };
 
 type ProviderMeta = {
   label: string;
@@ -14,8 +14,13 @@ type ProviderMeta = {
 export const API_KEY_PROVIDERS: Record<ApiKeyProvider, ProviderMeta> = {
   gemini: {
     label: 'Google Gemini',
-    description: 'Resume parsing, AI summaries, interview questions and transcript analysis.',
+    description: 'Used for AI summaries, interview questions and transcript analysis when Gemini is the AI provider.',
     envVar: 'GEMINI_API_KEY',
+  },
+  openai: {
+    label: 'OpenAI',
+    description: 'Used for AI summaries, interview questions and transcript analysis when OpenAI is the AI provider.',
+    envVar: 'OPENAI_API_KEY',
   },
   recall: {
     label: 'Recall.ai',
@@ -75,6 +80,7 @@ export async function listWorkspaceApiKeys(workspaceId: number) {
 
   return {
     encryptionConfigured: isSecretBoxConfigured(),
+    ai: await getWorkspaceAiProviderSetting(workspaceId),
     keys: (Object.keys(API_KEY_PROVIDERS) as ApiKeyProvider[]).map((provider) => {
       const meta = API_KEY_PROVIDERS[provider];
       const row = byProvider.get(provider);
@@ -170,4 +176,65 @@ export async function resolveApiKey(workspaceId: number, provider: ApiKeyProvide
     400,
     `${API_KEY_PROVIDERS[provider].label} API key is not configured. An admin can add it in Settings → API keys.`
   );
+}
+
+// ─── AI provider choice (Gemini or OpenAI) ───────────────────────────────────
+
+export const AI_PROVIDERS: Record<AiProvider, { label: string }> = {
+  gemini: { label: 'Google Gemini' },
+  openai: { label: 'OpenAI' },
+};
+
+export const isAiProvider = (value: unknown): value is AiProvider =>
+  typeof value === 'string' && Object.prototype.hasOwnProperty.call(AI_PROVIDERS, value);
+
+/** The server-wide default: AI_PROVIDER if set, else Gemini. */
+export const serverDefaultAiProvider = (): AiProvider => {
+  const value = process.env.AI_PROVIDER?.trim().toLowerCase();
+  return isAiProvider(value) ? value : 'gemini';
+};
+
+const hasKeyFor = async (workspaceId: number, provider: AiProvider) =>
+  Boolean(process.env[API_KEY_PROVIDERS[provider].envVar]?.trim()) ||
+  (await prisma.workspaceApiKey.count({ where: { workspaceId, provider } })) > 0;
+
+export async function getWorkspaceAiProviderSetting(workspaceId: number) {
+  const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { aiProvider: true } });
+  const selected = workspace?.aiProvider ?? null;
+  return {
+    /** The provider in use: the workspace's choice, else the server default. */
+    provider: selected ?? serverDefaultAiProvider(),
+    /** 'workspace' = chosen in Settings; 'server' = following the server default. */
+    source: selected ? ('workspace' as const) : ('server' as const),
+    serverDefault: serverDefaultAiProvider(),
+    options: (Object.keys(AI_PROVIDERS) as AiProvider[]).map((provider) => ({ provider, label: AI_PROVIDERS[provider].label })),
+  };
+}
+
+/** Choose the workspace's AI provider; null goes back to the server default. */
+export async function setWorkspaceAiProvider(workspaceId: number, value: unknown, userId: number) {
+  if (value !== null && !isAiProvider(value)) throw new HttpError(400, 'Unknown AI provider');
+  const effective = value ?? serverDefaultAiProvider();
+  if (!(await hasKeyFor(workspaceId, effective))) {
+    throw new HttpError(
+      400,
+      `Add a ${API_KEY_PROVIDERS[effective].label} API key first: there is no workspace or server key for it.`
+    );
+  }
+  await prisma.workspace.update({ where: { id: workspaceId }, data: { aiProvider: value } });
+  providerCache.delete(workspaceId);
+  console.log('[apiKeys] AI provider updated', { workspaceId, provider: value, userId });
+  return getWorkspaceAiProviderSetting(workspaceId);
+}
+
+const providerCache = new Map<number, { value: AiProvider; expiresAt: number }>();
+
+/** The AI provider a workspace's AI calls go to (cached like keys, so workers follow within a minute). */
+export async function resolveAiProvider(workspaceId: number): Promise<AiProvider> {
+  const hit = providerCache.get(workspaceId);
+  if (hit && hit.expiresAt > Date.now()) return hit.value;
+  const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { aiProvider: true } });
+  const value = workspace?.aiProvider ?? serverDefaultAiProvider();
+  providerCache.set(workspaceId, { value, expiresAt: Date.now() + CACHE_TTL_MS });
+  return value;
 }

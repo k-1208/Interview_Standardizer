@@ -8,7 +8,7 @@ AI Product is a full-stack admissions workflow app for Plaksha UG admissions. It
 - **Backend (Express 5 + Prisma 7):** API for auth, workspaces, applicants, AI question generation and bot dispatch.
 - **Queue workers (BullMQ on Redis):** NoPaperForms applicant sync (every 3 hours), ECA/CCA evaluation and email dispatch. They run inside the API process by default, or as a separate process/container.
 - **Data stores:** PostgreSQL (Supabase-compatible) for application data; Redis for job queues.
-- **External services:** NoPaperForms (applications); Gemini (profile summary, ECA/CCA scoring, question generation); Recall.ai (meeting bot + transcript); SMTP (emails).
+- **External services:** NoPaperForms (applications); Gemini or OpenAI, chosen per workspace (profile summary, ECA/CCA scoring, question generation); Recall.ai (meeting bot + transcript); SMTP (emails).
 
 ## Data Flow
 1. **Sync:** the worker imports applications from NoPaperForms every 3 hours (or on **Sync applicants** / `./run.sh sync`) and saves the structured profile, academics, activities and written responses.
@@ -22,7 +22,7 @@ AI Product is a full-stack admissions workflow app for Plaksha UG admissions. It
 - Node.js 22 (LTS) and npm
 - PostgreSQL
 - Redis 6+ (use `maxmemory-policy noeviction`, as BullMQ requires)
-- A Gemini API key and NoPaperForms API keys
+- A Gemini or OpenAI API key and NoPaperForms API keys
 
 Or just Docker — see [Docker (full stack)](#docker-full-stack).
 
@@ -115,6 +115,8 @@ Start the backend first so the frontend can connect to it.
 | `COOKIE_DOMAIN` | no | Cookie domain, e.g. `.example.com` |
 | `TRUST_PROXY` | no | `true` (or a hop count) behind a reverse proxy / load balancer |
 | `FRONTEND_URL` | yes | Browser URL of the frontend; used for CORS and links in emails |
+| `AI_PROVIDER` | no | Default AI provider for workspaces that haven't chosen one in Settings: `gemini` (default) or `openai` |
+| `OPENAI_API_KEY` | no* | Server-wide default OpenAI key; `OPENAI_MODEL` (default `gpt-5-mini`) / `OPENAI_EVALUATION_MODEL` override the models, `OPENAI_BASE_URL` points at an OpenAI-compatible endpoint, `OPENAI_REASONING_EFFORT` (default `low`) applies to reasoning models |
 | `GEMINI_API_KEY` | no* | Server-wide default Gemini key (*required unless every workspace sets its own in Settings); `GEMINI_MODEL` / `GEMINI_EVALUATION_MODEL` optionally override the models |
 | `SETTINGS_ENCRYPTION_KEY` | for workspace keys | 32-byte key (`openssl rand -hex 32`) that encrypts API keys saved in Settings. Never change it after keys are saved |
 | `GEMINI_QUESTIONS_TIMEOUT_MS`, `GEMINI_EVALUATION_TIMEOUT_MS`, `GEMINI_TRANSCRIPT_TIMEOUT_MS` | no | Per-call AI time limits (defaults 60s / 60s / 90s) |
@@ -142,12 +144,13 @@ The **Delete** button on the candidate profile (admins and super admins only) do
 `candidates.aiSummary` stores JSON text: `{ "summary": "...", "keyInsights": [...], "growthAreas": [...] }`. Rows created before this change hold a plain-text summary; the API normalises both into the same object shape.
 
 ## Workspace API keys
-Admins and super admins can set the workspace's own **Google Gemini** and **Recall.ai** keys in **Settings → API keys**.
+Admins and super admins can choose the workspace's **AI provider** (Google Gemini or OpenAI, or the server default `AI_PROVIDER`) and set the workspace's own **Google Gemini**, **OpenAI** and **Recall.ai** keys in **Settings → API keys**.
+- Switching provider is refused if there is no workspace or server key for it, so add the key first.
 - Keys are encrypted with AES-256-GCM (`SETTINGS_ENCRYPTION_KEY`) before they are stored; the API only ever returns a masked form like `AIza••••••••x9Qk`, plus who last changed it and when.
 - To change a key, enter a new one; removing it falls back to the server default from `.env`.
 - Every AI call and meeting bot uses the workspace's key when set, otherwise the server default. If neither exists, the action fails with a message pointing to Settings.
 - Changes apply immediately in the API process and within a minute in separate worker processes.
-- Endpoints: `GET /api/workspaces/:workspaceId/api-keys`, `PUT …/api-keys/:provider` (`{ "value": "…" }`), `DELETE …/api-keys/:provider` — `provider` is `gemini` or `recall`.
+- Endpoints: `GET /api/workspaces/:workspaceId/api-keys`, `PUT …/api-keys/:provider` (`{ "value": "…" }`), `DELETE …/api-keys/:provider` — `provider` is `gemini`, `openai` or `recall`. `PUT /api/workspaces/:workspaceId/ai-provider` (`{ "provider": "gemini" | "openai" | null }`, null = server default) chooses the AI provider.
 
 ## Security notes
 - **Sessions:** the login token is only ever stored in an `httpOnly` cookie — it is not returned in response bodies or kept in `localStorage`, so page scripts can't read it. Logging out revokes every token issued to that user (`users.tokenVersion`).

@@ -1,5 +1,5 @@
 import type { Response } from 'express';
-import { geminiHttpError } from '../config/gemini.js';
+import { aiHttpError } from '../config/gemini.js';
 
 /**
  * An expected, user-facing error. The message is safe to show to the client and
@@ -28,7 +28,7 @@ export const isHttpError = (error: unknown): error is HttpError => error instanc
  */
 export const sendError = (res: Response, error: unknown, context: string, fallbackMessage: string) => {
   // AI provider failures (quota, outage, bad key, timeout) get a clear message instead of a 500.
-  const aiError = geminiHttpError(error);
+  const aiError = aiHttpError(error);
   if (aiError) {
     console.warn(`[${context}] AI error ${aiError.status}: ${aiError.message}`);
     error = aiError;

@@ -1,7 +1,7 @@
-import { GEMINI_EVALUATION_MODEL, GEMINI_TIMEOUTS, generateWithRetry, getGeminiModel } from '../config/gemini.js';
+import { GEMINI_TIMEOUTS, generateWithRetry, getAiModel } from '../config/gemini.js';
 
 interface EvaluationInput {
-  /** Needed for the LLM evaluation (uses the workspace's Gemini key). */
+  /** Needed for the LLM evaluation (uses the workspace's AI provider and key). */
   workspaceId?: number;
   candidateProfile: unknown;
   generatedResponse: unknown;
@@ -322,7 +322,7 @@ const evaluateWithModel = async (
   candidateProfile: unknown,
   generatedResponse: unknown
 ): Promise<EndpointEvaluation> => {
-  const model = await getGeminiModel(workspaceId, GEMINI_EVALUATION_MODEL, GEMINI_TIMEOUTS.evaluation);
+  const model = await getAiModel(workspaceId, 'evaluation', GEMINI_TIMEOUTS.evaluation);
 
   const prompt = `You are a strict evaluator for AI endpoint quality.
 
