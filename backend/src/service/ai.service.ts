@@ -185,7 +185,13 @@ const generateQuestionsWithGemini = async (
     console.error('[generateQuestions] Gemini returned text that is not JSON');
     throw new HttpError(502, 'The AI returned an unusable response. Please try again.');
   }
-  return validateQuestions(parsed.questions);
+  // Keep the set to the size asked for; an empty set is an error, not a saved blank list.
+  const questions = validateQuestions(parsed.questions).slice(0, desiredCount);
+  if (!questions.length) {
+    console.error('[generateQuestions] AI response contained no usable questions');
+    throw new HttpError(502, 'The AI returned no usable questions. Please try again.');
+  }
+  return questions;
 };
 
 export interface GenerateInterviewQuestionsResult {
@@ -222,19 +228,17 @@ export const generateInterviewQuestions = async (
         isDeleted: false,
         ...(input.assignedReviewerId === undefined ? {} : { assignedReviewerId: input.assignedReviewerId }),
       },
+      // Only what the questions need. Not sent to the AI: email, roll numbers, internal ids,
+      // timestamps, review status, or parsedFields (a duplicate of academicRecords that
+      // made up most of the prompt).
       select: {
-        id: true,
         name: true,
-        email: true,
         resume: true,
-        resumeKey: true,
-        botId: true,
         board: true,
         grade10: true,
         grade12: true,
         gpa: true,
         degree: true,
-        status: true,
         summary: true,
         aiSummary: true,
         activities: true,
@@ -242,23 +246,11 @@ export const generateInterviewQuestions = async (
         strengths: true,
         growthAreas: true,
         skills: true,
-        createdAt: true,
-        updatedAt: true,
         essays: {
+          orderBy: { id: 'asc' },
           select: {
             title: true,
             content: true,
-            createdAt: true,
-          },
-        },
-        parsedFields: {
-          select: {
-            field: true,
-            value: true,
-            confidence: true,
-            source: true,
-            payload: true,
-            createdAt: true,
           },
         },
         academicRecords: {
@@ -283,7 +275,6 @@ export const generateInterviewQuestions = async (
             examName: true,
             status: true,
             testDate: true,
-            rollNumber: true,
             totalScore: true,
             rankOrPercentile: true,
             result: true,
@@ -310,7 +301,14 @@ export const generateInterviewQuestions = async (
     ];
 
     candidateSkills = Array.from(new Set(skillList.map((item) => item.trim()).filter(Boolean)));
-    candidateProfile = { ...candidate, aiSummary: normalizeAiSummary(candidate.aiSummary) };
+    candidateProfile = {
+      ...candidate,
+      aiSummary: normalizeAiSummary(candidate.aiSummary),
+      // Imports store a 24-hex file id when an essay is an upload, not text.
+      essays: candidate.essays
+        .filter(({ content }) => content.trim() && !/^[0-9a-f]{24}$/i.test(content.trim()))
+        .map(({ title, content }) => ({ title, content: content.slice(0, 4_000) })),
+    };
 
     const storedQuestions = await prisma.interviewQuestion.findMany({
       where: { candidateId: Number(input.candidateId) },
