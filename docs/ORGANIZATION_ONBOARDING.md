@@ -6,10 +6,10 @@ This app treats **Workspace** as the tenant boundary (candidates, uploads, inter
 
 ### 1. Founder (creates the organization)
 
-Registration is **disabled**: the app has no sign-up page and no `/api/auth/register` endpoint. Accounts come from the seed (`./run.sh` / `npm run seed:plaksha`).
+Public registration is **disabled**. The first accounts come from the seed (`./run.sh` / `npm run seed:plaksha`); everyone else creates an account from an invitation link.
 
 1. Sign in with a seeded account.
-2. Invitations can only be accepted by people who already have an account (`/invite/{token}` → sign in → accept).
+2. Invited people open `/invite/{token}` and either sign in or create an account.
 3. **Land in dashboard** — upload first resumes or skip to settings.
 4. **Invite team** from Settings (`POST /api/user/invite`) — admins/reviewers get email with `/invite/{token}`.
 
@@ -32,7 +32,7 @@ Optional later steps (product, not all built yet):
 |---------------|--------------------------------------|
 | `super_admin` | Workspace owner (first signup)       |
 | `admin`       | Invite users, manage workspace       |
-| `reviewer`    | Review candidates, run interviews    |
+| `reviewer`    | View all candidates, evaluate assigned ones, run interviews |
 
 ## Auth model (current)
 

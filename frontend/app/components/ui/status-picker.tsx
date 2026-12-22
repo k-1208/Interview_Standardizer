@@ -10,11 +10,12 @@ import { cn } from "@/lib/utils";
 
 /** Review-status dropdown. Saves on change and rolls back if the save fails. */
 export function StatusPicker({
-  candidateId, workspaceId, status, onChange, className,
+  candidateId, workspaceId, status, canEdit, onChange, className,
 }: {
   candidateId: number;
   workspaceId: number;
   status: string;
+  canEdit: boolean;
   onChange?: (status: ReviewStatus) => void;
   className?: string;
 }) {
@@ -38,6 +39,8 @@ export function StatusPicker({
       setSaving(false);
     }
   }
+
+  if (!canEdit) return <StatusLabel status={value} />;
 
   return (
     <span className={cn("inline-flex flex-col", className)}>

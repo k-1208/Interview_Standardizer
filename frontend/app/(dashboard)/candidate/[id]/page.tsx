@@ -525,6 +525,7 @@ export default function CandidateProfilePage() {
                   candidateId={candidate.id}
                   workspaceId={candidate.workspaceId}
                   status={candidate.status}
+                  canEdit={candidate.canEdit}
                   onChange={(status) => setCandidateData((current) => (current ? { ...current, status } : current))}
                 />
                 {candidate.applicationStatus ? <ApplicationStatusLabel status={candidate.applicationStatus} /> : null}

@@ -1,8 +1,11 @@
+import bcrypt from 'bcryptjs';
 import { prisma } from '../utils/prismaClient.js';
 import { generateToken } from '../utils/helper.js';
 import { sendWorkspaceInvitationEmail } from './email.service.js';
 import { requireWorkspaceInvitePermission } from './workspace.service.js';
 import { HttpError } from '../utils/httpError.js';
+import { signAuthToken } from '../config/auth.js';
+import { passwordPolicyMessage, passwordProblems } from '../utils/passwordPolicy.js';
 
 type WorkspaceRole = 'super_admin' | 'admin' | 'reviewer';
 
@@ -215,4 +218,58 @@ export const acceptInvitation = async (token: string, userId: number) => {
 		workspace: invitation.workspace,
 		role: invitation.role,
 	};
+};
+
+const BCRYPT_ROUNDS = 12;
+const MAX_NAME_LENGTH = 100;
+
+/**
+ * Creates an account for an invited person who doesn't have one, and joins the workspace.
+ * This is the only way to sign up. Email and role come from the invitation, never the request.
+ */
+export const registerFromInvitation = async (token: string, name: string, password: string) => {
+	const trimmedName = name.trim();
+	if (!trimmedName || trimmedName.length > MAX_NAME_LENGTH) {
+		throw new HttpError(400, `Name must be between 1 and ${MAX_NAME_LENGTH} characters`);
+	}
+	const problems = passwordProblems(password);
+	if (problems.length) throw new HttpError(400, passwordPolicyMessage(problems));
+
+	// Rejects unknown, expired and used invitations before the costly password hash.
+	const { accountExists } = await validateInvitationToken(token);
+	const accountExistsError = () => new HttpError(409, 'An account already exists for this email. Sign in to accept the invitation.');
+	if (accountExists) throw accountExistsError();
+	const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+
+	const user = await prisma.$transaction(async (tx) => {
+		// Conditional update: the link works once, even if two requests race.
+		const claimed = await tx.invitation.updateMany({
+			where: { token, status: 'pending', expiresAt: { gt: new Date() } },
+			data: { status: 'accepted' },
+		});
+		if (claimed.count !== 1) throw new HttpError(409, 'Invitation expired or already used');
+		const invitation = await tx.invitation.findUniqueOrThrow({
+			where: { token },
+			select: { email: true, role: true, workspaceId: true, workspace: { select: { name: true } } },
+		});
+		if (!isInvitableRole(invitation.role)) throw new HttpError(400, 'Invitation has an invalid role');
+
+		return tx.user.create({
+			data: {
+				name: trimmedName,
+				organizationName: invitation.workspace.name,
+				email: invitation.email.toLowerCase(),
+				passwordHash,
+				workspaces: { create: { workspaceId: invitation.workspaceId, role: invitation.role } },
+			},
+			select: { id: true, name: true, organizationName: true, email: true, createdAt: true, tokenVersion: true },
+		});
+	}).catch((error: unknown) => {
+		// Unique email: the account was created by someone else in the meantime.
+		if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') throw accountExistsError();
+		throw error;
+	});
+
+	const { tokenVersion, ...safeUser } = user;
+	return { user: safeUser, token: signAuthToken({ userId: user.id, email: user.email, tv: tokenVersion }) };
 };

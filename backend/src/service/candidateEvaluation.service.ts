@@ -15,10 +15,7 @@ export async function getCandidateEvaluation(
   enqueue: boolean,
 ): Promise<EvaluationStatus> {
   const { workspaceId } = membership;
-  const scope = {
-    id: candidateId, workspaceId, isDeleted: false,
-    ...(membership.role === 'reviewer' ? { assignedReviewerId: membership.userId } : {}),
-  };
+  const scope = { id: candidateId, workspaceId, isDeleted: false };
   const candidate = await prisma.candidate.findFirst({
     where: scope,
     select: { ...evaluationSourceFields, aiSummary: true },

@@ -4,7 +4,7 @@ import { applicantsViewKey } from "@/lib/applicantsView";
 
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Search, CheckCircle2, ChevronLeft, ChevronRight, UserCheck, RefreshCw, MessageSquareText } from "lucide-react";
+import { Search, CheckCircle2, ChevronLeft, ChevronRight, RefreshCw, MessageSquareText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -465,7 +465,7 @@ export default function CandidateDatabasePage() {
           <h1 className="text-[28px] leading-tight font-semibold tracking-tight text-foreground mt-1">Applicants</h1>
           <p className="text-sm text-muted-foreground mt-1.5">
             {userRole === "reviewer"
-              ? "Review and evaluate your assigned applicant profiles."
+              ? "View every applicant. You can update the ones assigned to you."
               : "Manage applications, review progress, and evaluator assignments."}
           </p>
         </div>
@@ -631,17 +631,7 @@ export default function CandidateDatabasePage() {
             ) : pageItems.length === 0 ? (
               <tr>
                 <td colSpan={6} className="py-20 text-center text-sm text-muted-foreground">
-                  {userRole === "reviewer" && candidates.length > 0 ? (
-                    <div className="space-y-2">
-                      <UserCheck className="w-8 h-8 text-muted-foreground/40 mx-auto" />
-                      <p className="text-sm font-medium text-foreground">No assigned applicants</p>
-                      <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                        You currently have no applicant evaluations assigned to you.
-                      </p>
-                    </div>
-                  ) : (
-                    "No applicants match the current filters."
-                  )}
+                  No applicants match the current filters.
                 </td>
               </tr>
             ) : (

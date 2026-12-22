@@ -303,7 +303,7 @@ export default function SettingsPage() {
       <div>
         <p className="text-xs font-medium text-muted-foreground">Admin</p>
         <h1 className="text-[28px] leading-tight font-semibold tracking-tight text-foreground mt-1">Settings</h1>
-        <p className="text-sm text-muted-foreground mt-1.5">Account details, appearance, and workspace members.</p>
+        <p className="text-sm text-muted-foreground mt-1.5">{canInvite ? "Account details, appearance, and workspace members." : "Account details and appearance."}</p>
       </div>
 
       <DataPanel className="p-6 space-y-6">
@@ -347,6 +347,7 @@ export default function SettingsPage() {
             <div>{getRoleBadge(user.role)}</div>
           </div>
 
+          {canInvite ? (
           <div className="flex items-center justify-between py-3">
             <div>
               <p className="text-sm font-medium text-foreground">AI Question Generation</p>
@@ -362,6 +363,7 @@ export default function SettingsPage() {
               />
             </div>
           </div>
+          ) : null}
 
           <div className="flex items-center justify-between py-3 border-t border-border/70">
             <div>
@@ -398,6 +400,7 @@ export default function SettingsPage() {
 
       {canInvite && activeWorkspaceId ? <ApiKeysPanel workspaceId={Number(activeWorkspaceId)} /> : null}
 
+      {canInvite ? (
       <DataPanel className="overflow-visible">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 p-4 sm:px-5">
           <div>
@@ -406,19 +409,15 @@ export default function SettingsPage() {
               Manage member access, permissions and workspace roles.
             </p>
           </div>
-          {canInvite ? (
-            <Button
-              className="h-10 px-4 rounded-full font-medium shrink-0 self-start bg-primary text-primary-foreground hover:bg-primary/90"
-              onClick={() => {
-                setInviteError("");
-                setShowInviteModal(true);
-              }}
-            >
-              <Plus className="w-4 h-4" /> Invite member
-            </Button>
-          ) : (
-            <span className="text-[11px] text-muted-foreground bg-muted px-2.5 py-1 rounded-md">Role: Read-only</span>
-          )}
+          <Button
+            className="h-10 px-4 rounded-full font-medium shrink-0 self-start bg-primary text-primary-foreground hover:bg-primary/90"
+            onClick={() => {
+              setInviteError("");
+              setShowInviteModal(true);
+            }}
+          >
+            <Plus className="w-4 h-4" /> Invite member
+          </Button>
         </div>
 
         <div className="flex flex-col lg:flex-row gap-3 lg:items-center justify-between px-4 sm:px-5 pb-3">
@@ -568,6 +567,7 @@ export default function SettingsPage() {
           </tbody>
         </DataTable>
       </DataPanel>
+      ) : null}
 
       {profileMember || isLoadingProfile ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
@@ -639,7 +639,7 @@ export default function SettingsPage() {
               value={nextRole}
               onChange={(e) => setNextRole(e.target.value as WorkspaceMemberRole)}
             >
-              <option value="reviewer">Reviewer (Evaluates assigned applicants)</option>
+              <option value="reviewer">Reviewer (Views all, evaluates assigned applicants)</option>
               <option value="admin">Admin (Manages applicants & invites team)</option>
             </select>
             <div className="pt-2 flex items-center justify-end space-x-2">
@@ -728,7 +728,7 @@ export default function SettingsPage() {
                   value={inviteRole}
                   onChange={(e) => setInviteRole(e.target.value)}
                 >
-                  <option value="reviewer">Reviewer (Evaluates assigned applicants)</option>
+                  <option value="reviewer">Reviewer (Views all, evaluates assigned applicants)</option>
                   <option value="admin">Admin (Manages applicants & invites team)</option>
                 </select>
               </div>

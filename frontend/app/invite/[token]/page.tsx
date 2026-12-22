@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { acceptInvite, emailsMatch, validateInvite, type InviteDetails } from "@/api/invite";
+import { acceptInvite, emailsMatch, registerFromInvite, validateInvite, type InviteDetails } from "@/api/invite";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PasswordRequirements } from "@/components/ui/password-requirements";
+import { isPasswordValid, PASSWORD_MAX_LENGTH, PASSWORD_POLICY_ERROR } from "@/lib/passwordPolicy";
 import { clearSessionHint, hasSessionHint, logout, me } from "@/api/auth";
 
 export default function InviteTokenPage() {
@@ -15,6 +19,10 @@ export default function InviteTokenPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isAccepting, setIsAccepting] = useState(false);
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [formError, setFormError] = useState("");
 
   const accountMatchesInvite = emailsMatch(currentEmail, invite?.email);
   const needsNewAccount = Boolean(invite && !invite.accountExists);
@@ -96,6 +104,23 @@ export default function InviteTokenPage() {
     }
   };
 
+  const handleRegister = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!token) return;
+    if (!isPasswordValid(password)) return setFormError(PASSWORD_POLICY_ERROR);
+    if (password !== confirmPassword) return setFormError("Passwords do not match.");
+    setIsAccepting(true);
+    setFormError("");
+    try {
+      await registerFromInvite(token, name, password);
+      router.push("/dashboard");
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Could not create your account. Please try again.");
+    } finally {
+      setIsAccepting(false);
+    }
+  };
+
   const handleLogin = () => {
     if (!token) return;
     router.push(`/?inviteToken=${token}`);
@@ -148,10 +173,38 @@ export default function InviteTokenPage() {
               </button>
             ) : needsNewAccount ? (
               <div className="space-y-3">
-                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                  There is no account for {invite.email} yet, and new accounts can&apos;t be created right now.
-                  Ask an admin of {invite.workspace.name} to set one up for you.
-                </p>
+                <form onSubmit={handleRegister} className="space-y-4">
+                  <p className="text-sm text-muted-foreground">Create your account to join {invite.workspace.name}.</p>
+                  <div className="space-y-2">
+                    <Label htmlFor="name">Full name</Label>
+                    <Input id="name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={100} required />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="password">Password</Label>
+                    <Input
+                      id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="new-password" maxLength={PASSWORD_MAX_LENGTH} aria-describedby="password-requirements" required
+                    />
+                    <div id="password-requirements">
+                      <PasswordRequirements password={password} />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="confirmPassword">Confirm password</Label>
+                    <Input
+                      id="confirmPassword" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
+                      autoComplete="new-password" maxLength={PASSWORD_MAX_LENGTH} required
+                    />
+                  </div>
+                  {formError ? <p role="alert" className="text-sm font-medium text-red-600">{formError}</p> : null}
+                  <button
+                    type="submit"
+                    className="w-full rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
+                    disabled={isAccepting}
+                  >
+                    {isAccepting ? "Creating account..." : "Create account and join"}
+                  </button>
+                </form>
                 <button
                   type="button"
                   className="w-full text-sm text-muted-foreground hover:text-foreground"

@@ -56,7 +56,7 @@ export function ApplicantBrief({ candidate }: { candidate: Candidate }) {
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <StatusPicker candidateId={candidate.id} workspaceId={candidate.workspaceId} status={candidate.status} />
+        <StatusPicker candidateId={candidate.id} workspaceId={candidate.workspaceId} status={candidate.status} canEdit={candidate.canEdit} />
       {candidate.shortlisted ? (
         <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:ring-emerald-500/30">
           Shortlisted

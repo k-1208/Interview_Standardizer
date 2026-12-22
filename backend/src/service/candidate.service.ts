@@ -33,7 +33,6 @@ export async function getCandidateDetail({ userId, workspaceId, candidateId }: G
 			id: candidateId,
 			workspaceId,
 			isDeleted: false,
-			...(membership.role === 'reviewer' ? { assignedReviewerId: userId } : {}),
 		},
 		select: {
 			id: true,
@@ -189,6 +188,8 @@ export async function getCandidateDetail({ userId, workspaceId, candidateId }: G
 		candidate: {
 			...candidate,
 			aiSummary,
+			/** Reviewers can view everyone but only change applicants assigned to them. */
+			canEdit: membership.role !== 'reviewer' || candidate.assignedReviewerId === userId,
 			activityRubricPending: Boolean((candidate.applicationStatus || candidate.resumeKey || candidate.resume) && !aiSummary?.activityRubric),
 		},
 	};
@@ -230,7 +231,6 @@ export async function getCandidateTranscriptAnalysis({
 			id: candidateId,
 			workspaceId,
 			isDeleted: false,
-			...(membership.role === 'reviewer' ? { assignedReviewerId: userId } : {}),
 		},
 		select: {
 			id: true,
@@ -310,16 +310,8 @@ export async function getCandidates({ userId, workspaceId }: GetCandidatesInput)
 		throw new HttpError(403, 'User does not have access to this workspace');
 	}
 
-	const whereClause: { workspaceId: number; isDeleted: boolean; assignedReviewerId?: number } = {
-		workspaceId,
-		isDeleted: false,
-	};
-	if (membership.role === 'reviewer') {
-		whereClause.assignedReviewerId = userId;
-	}
-
 	const candidates = await prisma.candidate.findMany({
-		where: whereClause,
+		where: { workspaceId, isDeleted: false },
 		orderBy: { updatedAt: 'desc' },
 		select: {
 			id: true,

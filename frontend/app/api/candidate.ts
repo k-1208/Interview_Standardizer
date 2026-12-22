@@ -165,6 +165,8 @@ export interface CandidateDetailResponse {
 		summary: string | null;
 		aiSummary?: CandidateAiSummary | null;
 		activityRubricPending: boolean;
+		/** False for a reviewer viewing an applicant who isn't assigned to them. */
+		canEdit: boolean;
 		activities: string[];
 		achievements: string[];
 		strengths: string[];

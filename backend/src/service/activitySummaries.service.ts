@@ -119,10 +119,7 @@ async function generateSummaries(workspaceId: number, evidence: SummaryEvidence)
 
 export async function getActivitySummaries(candidateId: number, membership: WorkspaceMembershipInfo, regenerate = false) {
   const { workspaceId } = membership;
-  const scope = {
-    id: candidateId, workspaceId, isDeleted: false,
-    ...(membership.role === 'reviewer' ? { assignedReviewerId: membership.userId } : {}),
-  };
+  const scope = { id: candidateId, workspaceId, isDeleted: false };
   const candidate = await prisma.candidate.findFirst({
     where: scope,
     select: {

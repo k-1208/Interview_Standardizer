@@ -12,13 +12,9 @@ export const CANDIDATE_STATUSES = ['pending', 'reviewed', 'interviewing', 'compl
 const scoredWhere = { aiSummary: { contains: `"activityRubric":{"version":"${ACTIVITY_RUBRIC_VERSION}"` } };
 const SHORTLIST_LIMIT = 500;
 
-/** Everything the Overview page needs, in one request. Reviewers only see their assigned applicants. */
+/** Everything the Overview page needs, in one request. */
 export async function getWorkspaceOverview(membership: WorkspaceMembershipInfo) {
-  const base = {
-    workspaceId: membership.workspaceId,
-    isDeleted: false,
-    ...(membership.role === 'reviewer' ? { assignedReviewerId: membership.userId } : {}),
-  };
+  const base = { workspaceId: membership.workspaceId, isDeleted: false };
   const shortlisted = { ...base, shortlisted: true };
   const hasQuestions = { interviewQuestions: { some: {} } };
 

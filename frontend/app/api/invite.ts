@@ -1,3 +1,5 @@
+import { setSessionHint } from './auth';
+
 const BACKEND_BASE_URL =
 	process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
@@ -97,5 +99,19 @@ export const acceptInvite = async (tokenValue: string): Promise<{ workspace: Inv
 	return raw.data;
 };
 
-
-
+/** Creates the invited person's account, joins the workspace and signs them in. */
+export const registerFromInvite = async (token: string, name: string, password: string): Promise<void> => {
+	const response = await fetch(`${BACKEND_BASE_URL}/api/user/invite/register`, {
+		method: 'POST',
+		credentials: 'include',
+		headers: {
+			'Content-Type': 'application/json',
+			'ngrok-skip-browser-warning': 'true',
+			'X-Requested-With': 'XMLHttpRequest',
+		},
+		body: JSON.stringify({ token, name, password }),
+	});
+	const raw = (await response.json().catch(() => ({}))) as ApiResponse<unknown>;
+	if (!response.ok || !raw.success) throw new Error(raw.message || 'Request failed');
+	setSessionHint();
+};

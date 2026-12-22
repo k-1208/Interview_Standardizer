@@ -251,6 +251,7 @@ export default function AIQuestionsPage() {
     }
   };
 
+  const canEdit = candidate?.canEdit ?? false;
   const askedCount = questions.filter((q) => asked.includes(q.id)).length;
   const nextId = questions.find((q) => !asked.includes(q.id))?.id ?? null;
   const progress = questions.length ? Math.round((askedCount / questions.length) * 100) : 0;
@@ -475,8 +476,8 @@ export default function AIQuestionsPage() {
                       ) : null}
 
                       <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                        <span className="mr-0.5 text-[11px] text-muted-foreground">Rephrase:</span>
-                        {REWRITE_ACTIONS.map(({ mode, label, icon: Icon }) => (
+                        {canEdit ? <span className="mr-0.5 text-[11px] text-muted-foreground">Rephrase:</span> : null}
+                        {(canEdit ? REWRITE_ACTIONS : []).map(({ mode, label, icon: Icon }) => (
                           <Button
                             key={mode}
                             size="sm"

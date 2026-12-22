@@ -28,7 +28,7 @@ const getPermissionsByRole = (role: WorkspaceRole) => {
 		canManageWorkspace: false,
 		canInviteMembers: false,
 		canManageCandidates: true,
-		canViewAllInterviews: false,
+		canViewAllInterviews: true,
 		canExportData: false,
 	};
 };

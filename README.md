@@ -131,7 +131,7 @@ All routes require auth and a `workspaceId` (query or body) for a workspace the 
 
 | Method & path | Who | Description |
 |---------------|-----|-------------|
-| `GET /api/candidates` | all members | List candidates (reviewers see only those assigned to them) |
+| `GET /api/candidates` | all members | List candidates (reviewers see all, with `canEdit` on the profile marking those they can change) |
 | `GET /api/candidates/:id` | all members | Full candidate profile, including `aiSummary` |
 | `GET /api/candidates/:id/transcript-analysis` | all members | Latest interview transcript analysis |
 | `POST /api/candidates/:id/assign` | admin, super_admin | Assign a reviewer (emails them) |
@@ -151,6 +151,10 @@ Admins and super admins can choose the workspace's **AI provider** (Google Gemin
 - Every AI call and meeting bot uses the workspace's key when set, otherwise the server default. If neither exists, the action fails with a message pointing to Settings.
 - Changes apply immediately in the API process and within a minute in separate worker processes.
 - Endpoints: `GET /api/workspaces/:workspaceId/api-keys`, `PUT …/api-keys/:provider` (`{ "value": "…" }`), `DELETE …/api-keys/:provider` — `provider` is `gemini`, `openai` or `recall`. `PUT /api/workspaces/:workspaceId/ai-provider` (`{ "provider": "gemini" | "openai" | null }`, null = server default) chooses the AI provider.
+
+## Roles
+- **Reviewers** can view every applicant, evaluation, question set and transcript in the workspace, and generate or regenerate interview questions for any of them. They can change the review status and rephrase questions only for applicants assigned to them.
+- Reviewers can't invite or manage members, assign or delete applicants, run a sync, or change API keys, the AI provider or model, or the question prompt.
 
 ## Security notes
 - **Sessions:** the login token is only ever stored in an `httpOnly` cookie — it is not returned in response bodies or kept in `localStorage`, so page scripts can't read it. Logging out revokes every token issued to that user (`users.tokenVersion`).

@@ -1,7 +1,8 @@
 import { sendError, isDbId } from '../utils/httpError.js';
 import type { Request, Response } from "express";
 import { getUser } from "../service/user.service.js";
-import { inviteWorkspaceMember, validateInvitationToken, acceptInvitation } from "../service/invite.service.js";
+import { inviteWorkspaceMember, validateInvitationToken, acceptInvitation, registerFromInvitation } from "../service/invite.service.js";
+import { AUTH_COOKIE_NAME, AUTH_COOKIE_OPTIONS } from "../config/auth.js";
 import { prisma } from "../utils/prismaClient.js";
 
 export const getProfile = async (req: Request, res: Response): Promise<void> => {
@@ -102,5 +103,22 @@ export const acceptInvite = async (req: Request, res: Response): Promise<void> =
     res.status(200).json({ success: true, data });
   } catch (error) {
     sendError(res, error, 'user/acceptInvite', 'Failed to accept invitation');
+  }
+};
+
+/** Creates the invited person's account, joins the workspace and signs them in. */
+export const registerInvite = async (req: Request, res: Response): Promise<void> => {
+  const { token, name, password } = req.body || {};
+  if (typeof token !== "string" || !token || typeof name !== "string" || typeof password !== "string") {
+    res.status(400).json({ success: false, message: "token, name and password are required" });
+    return;
+  }
+
+  try {
+    const { user, token: authToken } = await registerFromInvitation(token, name, password);
+    res.cookie(AUTH_COOKIE_NAME, authToken, AUTH_COOKIE_OPTIONS);
+    res.status(201).json({ success: true, data: { user } });
+  } catch (error) {
+    sendError(res, error, 'user/registerInvite', 'Could not create your account. Please try again.');
   }
 };

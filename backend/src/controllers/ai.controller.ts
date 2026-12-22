@@ -24,7 +24,6 @@ export const generateQuestions = async (req: Request, res: Response): Promise<vo
   try {
     const payload: {
       workspaceId: number;
-      assignedReviewerId?: number;
       candidateId?: number | null;
       role?: string;
       context?: string;
@@ -34,9 +33,6 @@ export const generateQuestions = async (req: Request, res: Response): Promise<vo
       regenerate?: boolean;
     } = { workspaceId: req.membership!.workspaceId, regenerate: regenerate === true };
 
-    if (req.membership?.role === 'reviewer') {
-      payload.assignedReviewerId = req.membership.userId;
-    }
     if (candidateId) payload.candidateId = Number(candidateId);
     if (role) payload.role = String(role);
     if (context) payload.context = String(context);
@@ -97,9 +93,14 @@ export const sendInterviewBot = async (req: Request, res: Response): Promise<voi
 };
 
 // ─── Single-question tools ───────────────────────────────────────────────────
-const questionAccess = (req: Request) => ({
+const questionView = (req: Request) => ({
   workspaceId: req.membership!.workspaceId,
   questionId: String(req.params.questionId),
+});
+
+/** Changing a question: reviewers only for applicants assigned to them. */
+const questionEdit = (req: Request) => ({
+  ...questionView(req),
   ...(req.membership?.role === 'reviewer' ? { assignedReviewerId: req.membership.userId } : {}),
 });
 
@@ -118,7 +119,7 @@ export const rewriteInterviewQuestion = async (req: Request, res: Response): Pro
     return;
   }
   try {
-    res.status(200).json({ success: true, data: await rewriteQuestion(questionAccess(req), mode) });
+    res.status(200).json({ success: true, data: await rewriteQuestion(questionEdit(req), mode) });
   } catch (err) {
     sendQuestionToolError(res, err, 'ai/rewriteQuestion', 'Failed to rewrite the question');
   }
@@ -126,7 +127,7 @@ export const rewriteInterviewQuestion = async (req: Request, res: Response): Pro
 
 export const updateInterviewQuestion = async (req: Request, res: Response): Promise<void> => {
   try {
-    res.status(200).json({ success: true, data: await updateQuestionText(questionAccess(req), req.body?.question) });
+    res.status(200).json({ success: true, data: await updateQuestionText(questionEdit(req), req.body?.question) });
   } catch (err) {
     sendError(res, err, 'ai/updateQuestion', 'Failed to save the question');
   }
@@ -134,7 +135,7 @@ export const updateInterviewQuestion = async (req: Request, res: Response): Prom
 
 export const createExpectedAnswer = async (req: Request, res: Response): Promise<void> => {
   try {
-    res.status(200).json({ success: true, data: await generateExpectedAnswer(questionAccess(req)) });
+    res.status(200).json({ success: true, data: await generateExpectedAnswer(questionView(req)) });
   } catch (err) {
     sendQuestionToolError(res, err, 'ai/expectedAnswer', 'Failed to generate the expected answer');
   }

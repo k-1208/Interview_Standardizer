@@ -15,7 +15,6 @@ import { HttpError } from '../utils/httpError.js';
 interface GenerateInterviewQuestionsInput {
   /** Membership already verified by requireWorkspaceAccess. */
   workspaceId: number;
-  assignedReviewerId?: number;
   candidateId?: number| null;
   role?: string;
   context?: string;
@@ -226,7 +225,6 @@ export const generateInterviewQuestions = async (
         id: Number(input.candidateId),
         workspaceId: input.workspaceId,
         isDeleted: false,
-        ...(input.assignedReviewerId === undefined ? {} : { assignedReviewerId: input.assignedReviewerId }),
       },
       // Only what the questions need. Not sent to the AI: email, roll numbers, internal ids,
       // timestamps, review status, or parsedFields (a duplicate of academicRecords that
