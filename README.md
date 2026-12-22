@@ -116,7 +116,7 @@ Start the backend first so the frontend can connect to it.
 | `TRUST_PROXY` | no | `true` (or a hop count) behind a reverse proxy / load balancer |
 | `FRONTEND_URL` | yes | Browser URL of the frontend; used for CORS and links in emails |
 | `AI_PROVIDER` | no | Default AI provider for workspaces that haven't chosen one in Settings: `gemini` (default) or `openai` |
-| `OPENAI_API_KEY` | no* | Server-wide default OpenAI key; `OPENAI_MODEL` (default `gpt-5-mini`) / `OPENAI_EVALUATION_MODEL` override the models, `OPENAI_BASE_URL` points at an OpenAI-compatible endpoint, `OPENAI_REASONING_EFFORT` (default `low`) applies to reasoning models |
+| `OPENAI_API_KEY` | no* | Server-wide default OpenAI key; `OPENAI_MODEL` (default `gpt-6-luna`) / `OPENAI_EVALUATION_MODEL` override the server defaults (workspaces can pick a model in Settings), `OPENAI_BASE_URL` points at an OpenAI-compatible endpoint, `OPENAI_REASONING_EFFORT` (default `low`) applies to reasoning models |
 | `GEMINI_API_KEY` | no* | Server-wide default Gemini key (*required unless every workspace sets its own in Settings); `GEMINI_MODEL` / `GEMINI_EVALUATION_MODEL` optionally override the models |
 | `SETTINGS_ENCRYPTION_KEY` | for workspace keys | 32-byte key (`openssl rand -hex 32`) that encrypts API keys saved in Settings. Never change it after keys are saved |
 | `GEMINI_QUESTIONS_TIMEOUT_MS`, `GEMINI_EVALUATION_TIMEOUT_MS`, `GEMINI_TRANSCRIPT_TIMEOUT_MS` | no | Per-call AI time limits (defaults 60s / 60s / 90s) |

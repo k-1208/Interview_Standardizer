@@ -85,6 +85,9 @@ model Workspace {
   questionPromptUpdatedAt DateTime?
   /// AI provider chosen in Settings → API keys; null = server default (AI_PROVIDER).
   aiProvider  AiProvider?
+  /// Model per provider chosen in Settings; null = server default (GEMINI_MODEL / OPENAI_MODEL).
+  geminiModel String?           @db.VarChar(100)
+  openaiModel String?           @db.VarChar(100)
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 

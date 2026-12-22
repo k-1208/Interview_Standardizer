@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { FinishReason, SchemaType, type ResponseSchema } from '@google/generative-ai';
-import { GEMINI_MODEL, GEMINI_TIMEOUTS, generateWithRetry, aiHttpError, getAiModel, isAiTimeout, isQuotaExhausted } from '../config/gemini.js';
+import { modelTuning } from '../config/aiModels.js';
+import { GEMINI_TIMEOUTS, generateWithRetry, aiHttpError, getAiModel, isAiTimeout, isQuotaExhausted } from '../config/gemini.js';
+import { OpenAIApiError } from '../config/openai.js';
 import { normalizeAiSummary, serializeAiSummary, type CandidateAiSummary } from '../utils/aiSummary.js';
 import { ACTIVITY_RUBRIC_VERSION, activityCriterionIds, buildActivityEvaluationPrompt, resolveActivityEvaluation, type ActivityEvidence, type ActivityValidationIssue } from '../utils/activityEvaluation.js';
 import { extractJsonFromModelText, jsonToStringArray } from '../utils/helper.js';
@@ -9,7 +11,6 @@ import { prisma } from '../utils/prismaClient.js';
 
 const GENERATION_TIMEOUT_MS = GEMINI_TIMEOUTS.evaluation;
 const CLAIM_DURATION_MS = GENERATION_TIMEOUT_MS + 20_000;
-const THINKING_LEVEL = /^gemini-3(?:[.-]|$)/.test(GEMINI_MODEL) ? 'low' : undefined;
 const RUBRIC_INSTRUCTIONS = buildActivityEvaluationPrompt();
 const knownFinishReasons = new Set<string>(Object.values(FinishReason));
 
@@ -110,6 +111,11 @@ function parseSummary(response: string, sources: ActivityEvidence[], lowOpportun
 function providerStatus(error: unknown) {
   return !(error instanceof HttpError) && error && typeof error === 'object' && 'status' in error && typeof error.status === 'number'
     ? error.status : undefined;
+}
+
+/** OpenAI's short error code (e.g. model_not_found); anything that isn't a plain slug is dropped. */
+function providerCode(error: unknown) {
+  return error instanceof OpenAIApiError && error.code && /^[a-z0-9_]{1,60}$/.test(error.code) ? error.code : undefined;
 }
 
 export async function generateCandidateEvaluation(
@@ -234,8 +240,6 @@ export async function generateCandidateEvaluation(
     temperature: 0.2,
     responseMimeType: 'application/json',
     responseSchema: evaluationResponseSchema(Boolean(cached)),
-    // The installed SDK forwards this REST field as part of generationConfig.
-    ...(THINKING_LEVEL ? { thinkingConfig: { thinkingLevel: THINKING_LEVEL } } : {}),
   };
   const prompt = JSON.stringify({
     lowOpportunity, sources: activitySources,
@@ -248,14 +252,15 @@ export async function generateCandidateEvaluation(
     log('info', 'provider_request', {
       timeoutMs: GENERATION_TIMEOUT_MS, promptChars: prompt.length + instructions.length, evidenceItems: activitySources.length,
       queueWaitMs: Date.now() - job.queuedAt,
-      reuseNarrative: Boolean(cached), thinkingLevel: THINKING_LEVEL,
+      reuseNarrative: Boolean(cached),
     });
     const providerController = new AbortController();
     providerTimer = setTimeout(() => providerController.abort(), GENERATION_TIMEOUT_MS);
     const result = await generateWithRetry(model, {
       systemInstruction: instructions,
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig,
+      // The installed SDK forwards thinkingConfig as part of generationConfig.
+      generationConfig: { ...generationConfig, ...modelTuning(model.model) },
     }, 'ecaCcaEvaluation', { signal: providerController.signal });
     clearTimeout(providerTimer);
     stage = 'validation';
@@ -293,6 +298,7 @@ export async function generateCandidateEvaluation(
       failure = new HttpError(500, 'The AI evaluation could not be saved. Please try again.');
     } else if (error instanceof SyntaxError) {
       reason = 'invalid_json';
+      failure = new HttpError(502, 'The AI returned an incomplete or unreadable response. Please try again.');
     } else if (status === 402) {
       reason = 'billing';
       failure = new HttpError(503, 'The AI provider\'s credits are depleted. A project administrator must restore billing before the evaluation can run.');
@@ -310,10 +316,16 @@ export async function generateCandidateEvaluation(
       reason = 'provider_unavailable';
       retryable = true;
       failure = new HttpError(503, 'The AI provider is temporarily unavailable. Please try again in a moment.');
+    } else if (status !== undefined) {
+      // Usually setup: an invalid key (Gemini answers 400), an unknown model, or the wrong provider.
+      reason = 'provider_rejected';
+      failure = aiHttpError(error) ?? new HttpError(502, `The AI provider rejected the request (status ${status}, model ${modelName}). An administrator can check the AI provider, API key and model settings.`);
     }
     // Provider errors can echo inputs. Log statuses and timings only.
     log('warn', 'failed', {
       stage, providerStatus: stage === 'provider' ? status : undefined,
+      providerCode: providerCode(error),
+      errorName: error instanceof Error ? error.name : undefined,
       reason, responseStatus: failure.status, retryable,
     });
     throw new CandidateEvaluationError(`${failure.message} Evaluation reference ${evaluationId}.`, retryable);

@@ -44,6 +44,16 @@ test('reasoning models get reasoning_effort, not temperature; JSON mode gets a J
   assert.deepEqual(buildChatRequest('gpt-4o', 'plain prompt').messages, [{ role: 'user', content: 'plain prompt' }]);
 });
 
+test('GPT-6 models are reasoning models: no temperature, low effort by default', () => {
+  for (const model of ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.3-astra']) {
+    const body = buildChatRequest(model, {
+      contents: [{ role: 'user', parts: [{ text: 'hello' }] }], generationConfig: { temperature: 0.2 },
+    });
+    assert.equal('temperature' in body, false, model);
+    assert.equal(body.reasoning_effort, 'low', model);
+  }
+});
+
 test('nullable schema fields become a type union', () => {
   assert.deepEqual(toJsonSchema({ type: 'string', nullable: true }), { type: ['string', 'null'] });
 });
@@ -96,4 +106,22 @@ test('a time limit aborts the request as a timeout', async (t) => {
   }), async () => {
     await assert.rejects(createOpenAIModel({ apiKey: 'k', model: 'gpt-4o', timeoutMs: 20 }).generateContent('x'), OpenAITimeoutError);
   });
+});
+
+test('a response body that stalls past the time limit is a timeout, not an empty answer', async (t) => {
+  const keepAlive = setInterval(() => {}, 1_000);
+  t.after(() => clearInterval(keepAlive));
+  await withFetch(async (_url, init) => new Response(new ReadableStream({
+    start(controller) { init.signal.addEventListener('abort', () => controller.error(init.signal.reason)); },
+  })), async () => {
+    await assert.rejects(createOpenAIModel({ apiKey: 'k', model: 'gpt-4o', timeoutMs: 20 }).generateContent('x'), OpenAITimeoutError);
+  });
+});
+
+test('a non-JSON body is an error and keeps the HTTP status of a failed request', async () => {
+  for (const [status, expected] of [[200, 502], [404, 404]]) {
+    await withFetch(async () => new Response('<html>', { status }), async () => {
+      await assert.rejects(createOpenAIModel({ apiKey: 'k', model: 'gpt-4o' }).generateContent('x'), { name: 'OpenAIApiError', status: expected });
+    });
+  }
 });

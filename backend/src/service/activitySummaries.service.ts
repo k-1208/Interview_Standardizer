@@ -1,5 +1,6 @@
 import { SchemaType, type ResponseSchema } from '@google/generative-ai';
-import { GEMINI_MODEL, GEMINI_TIMEOUTS, aiHttpError, generateWithRetry, getAiModel } from '../config/gemini.js';
+import { modelTuning } from '../config/aiModels.js';
+import { GEMINI_TIMEOUTS, aiHttpError, generateWithRetry, getAiModel } from '../config/gemini.js';
 import type { WorkspaceMembershipInfo } from '../middleware/tenant.middleware.js';
 import { normalizeAiSummary } from '../utils/aiSummary.js';
 import { extractJsonFromModelText, jsonToStringArray } from '../utils/helper.js';
@@ -102,7 +103,7 @@ async function generateSummaries(workspaceId: number, evidence: SummaryEvidence)
           },
           required: [...sections],
         },
-        ...(/^gemini-3(?:[.-]|$)/.test(GEMINI_MODEL) ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
+        ...modelTuning(model.model),
       },
     }, 'activitySummaries', { signal: controller.signal });
     const summaries = readGeneratedSummaries(JSON.parse(extractJsonFromModelText(response.text())), evidence);

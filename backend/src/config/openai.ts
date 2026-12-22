@@ -73,11 +73,12 @@ export const toJsonSchema = (schema: GeminiSchema): GeminiSchema => {
   return out;
 };
 
-/** gpt-5*, o1/o3/o4…: reasoning models take reasoning_effort and reject a custom temperature. */
-export const isReasoningModel = (model: string) => /^(o\d|gpt-5)/i.test(model);
+/** gpt-5 and later, o1/o3/o4…: reasoning models take reasoning_effort and reject a custom temperature. */
+export const isReasoningModel = (model: string) => /^(o\d|gpt-([5-9]|\d{2}))/i.test(model);
 
-const REASONING_EFFORTS = new Set(['minimal', 'low', 'medium', 'high']);
-const DEFAULT_REASONING_EFFORT = process.env.OPENAI_REASONING_EFFORT?.trim() || 'low';
+const REASONING_EFFORTS = new Set(['low', 'medium', 'high']); // accepted by every current model; newer ones reject 'minimal'
+const configuredEffort = process.env.OPENAI_REASONING_EFFORT?.trim().toLowerCase() ?? '';
+const DEFAULT_REASONING_EFFORT = REASONING_EFFORTS.has(configuredEffort) ? configuredEffort : 'low';
 
 /** Builds the Chat Completions request body for a Gemini-shaped request. */
 export const buildChatRequest = (model: string, request: GeminiLikeRequest) => {
@@ -113,8 +114,7 @@ export const buildChatRequest = (model: string, request: GeminiLikeRequest) => {
   if (config.maxOutputTokens) body.max_completion_tokens = config.maxOutputTokens;
   if (isReasoningModel(model)) {
     const level = config.thinkingConfig?.thinkingLevel?.toLowerCase();
-    const effort = level && REASONING_EFFORTS.has(level) ? level : DEFAULT_REASONING_EFFORT;
-    if (REASONING_EFFORTS.has(effort)) body.reasoning_effort = effort;
+    body.reasoning_effort = level && REASONING_EFFORTS.has(level) ? level : DEFAULT_REASONING_EFFORT;
   } else if (typeof config.temperature === 'number') {
     body.temperature = config.temperature;
   }
@@ -157,6 +157,7 @@ export const createOpenAIModel = ({ apiKey, model, timeoutMs }: { apiKey: string
     );
 
     let response: Response;
+    let bodyText: string;
     try {
       response = await fetch(`${OPENAI_BASE_URL}/chat/completions`, {
         method: 'POST',
@@ -164,6 +165,8 @@ export const createOpenAIModel = ({ apiKey, model, timeoutMs }: { apiKey: string
         body: JSON.stringify(buildChatRequest(model, request)),
         signal: signals.length ? AbortSignal.any(signals) : null,
       });
+      // Read the body here too: the time limit or a dropped connection can hit after the headers arrive.
+      bodyText = await response.text();
     } catch (error) {
       if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
         throw new OpenAITimeoutError();
@@ -172,9 +175,13 @@ export const createOpenAIModel = ({ apiKey, model, timeoutMs }: { apiKey: string
       throw new OpenAIApiError(error instanceof Error ? error.message : 'OpenAI request failed', 503, 'network_error', null);
     }
 
-    const raw = (await response.json().catch(() => ({}))) as ChatCompletion & {
-      error?: { message?: string; code?: string | null; type?: string };
-    };
+    let raw: ChatCompletion & { error?: { message?: string; code?: string | null; type?: string } } = {};
+    try {
+      raw = JSON.parse(bodyText) ?? {};
+    } catch {
+      // An error page from a proxy keeps its HTTP status below; a 200 that isn't JSON is a bad gateway.
+      if (response.ok) throw new OpenAIApiError('OpenAI returned a response that is not JSON', 502, 'invalid_response', null);
+    }
     if (!response.ok) {
       throw new OpenAIApiError(
         raw.error?.message || `OpenAI request failed with status ${response.status}`,

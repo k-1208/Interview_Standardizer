@@ -5,6 +5,7 @@ import { Eye, EyeOff, KeyRound, Sparkles } from "lucide-react";
 import {
   getWorkspaceApiKeys,
   removeWorkspaceApiKey,
+  updateWorkspaceAiModel,
   updateWorkspaceAiProvider,
   updateWorkspaceApiKey,
   type AiProvider,
@@ -32,7 +33,7 @@ const SOURCE_BADGE: Record<"workspace" | "server" | "none", { label: string; cla
   },
 };
 
-const SERVER_DEFAULT = "server-default";
+const DEFAULT_MODEL = "server-default";
 
 const formatDate = (value: string) =>
   new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -112,8 +113,7 @@ export function ApiKeysPanel({ workspaceId }: { workspaceId: number }) {
     }
   };
 
-  const changeAiProvider = async (value: string) => {
-    const provider = value === SERVER_DEFAULT ? null : (value as AiProvider);
+  const changeAiProvider = async (provider: AiProvider | null) => {
     try {
       setProviderBusy(true);
       setProviderError("");
@@ -129,8 +129,26 @@ export function ApiKeysPanel({ workspaceId }: { workspaceId: number }) {
     }
   };
 
+  const changeAiModel = async (provider: AiProvider, value: string) => {
+    try {
+      setProviderBusy(true);
+      setProviderError("");
+      setNotice("");
+      const ai = await updateWorkspaceAiModel(workspaceId, provider, value === DEFAULT_MODEL ? null : value);
+      setData((current) => (current ? { ...current, ai } : current));
+      setNotice("AI model updated.");
+    } catch (error) {
+      setProviderError(error instanceof Error ? error.message : "Failed to change the AI model");
+    } finally {
+      setProviderBusy(false);
+    }
+  };
+
   const ai = data?.ai;
+  const activeOption = ai?.options.find((option) => option.provider === ai.provider);
   const labelFor = (provider: AiProvider) => ai?.options.find((option) => option.provider === provider)?.label ?? provider;
+  const hasKey = (provider: AiProvider) => data?.keys.some((key) => key.provider === provider && key.source !== "none") ?? false;
+  const missingKeys = ai?.options.filter((option) => !hasKey(option.provider)) ?? [];
   const isAiKey = (provider: ApiKeyProvider): provider is AiProvider => provider === "gemini" || provider === "openai";
 
   return (
@@ -167,24 +185,77 @@ export function ApiKeysPanel({ workspaceId }: { workspaceId: number }) {
                 used, or the server default key if the workspace has none.
               </p>
             </div>
-            <Select
-              value={ai.source === "workspace" ? ai.provider : SERVER_DEFAULT}
-              onValueChange={changeAiProvider}
-              disabled={providerBusy}
+            <div
+              role="group"
+              aria-label="AI provider"
+              className="inline-flex shrink-0 self-start rounded-lg border border-border bg-muted/50 p-1"
             >
-              <SelectTrigger className="sm:w-56 shrink-0" aria-label="AI provider">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={SERVER_DEFAULT}>Server default ({labelFor(ai.serverDefault)})</SelectItem>
-                {ai.options.map((option) => (
-                  <SelectItem key={option.provider} value={option.provider}>
+              {ai.options.map((option) => {
+                const isActive = ai.provider === option.provider;
+                return (
+                  <button
+                    key={option.provider}
+                    type="button"
+                    aria-pressed={isActive}
+                    disabled={providerBusy || !hasKey(option.provider)}
+                    onClick={() => {
+                      if (!isActive) changeAiProvider(option.provider);
+                    }}
+                    className={cn(
+                      "rounded-md px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                      isActive ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
                     {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+                  </button>
+                );
+              })}
+            </div>
           </div>
+          {activeOption ? (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-border/70 pt-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">{activeOption.label} model</p>
+                <p className="text-xs text-muted-foreground mt-1">Used for every AI feature. Each provider remembers its own model.</p>
+              </div>
+              <Select
+                value={activeOption.model ?? DEFAULT_MODEL}
+                onValueChange={(value) => changeAiModel(activeOption.provider, value)}
+                disabled={providerBusy}
+              >
+                <SelectTrigger className="sm:w-72 shrink-0" aria-label={`${activeOption.label} model`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={DEFAULT_MODEL}>
+                    Default ({activeOption.models.find(({ id }) => id === activeOption.defaultModel)?.label ?? activeOption.defaultModel})
+                  </SelectItem>
+                  {activeOption.models.map((model) => (
+                    <SelectItem key={model.id} value={model.id}>
+                      {model.label} · {model.description}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
+          {missingKeys.length ? (
+            <p className="text-xs text-muted-foreground">
+              Add a key for {missingKeys.map((option) => option.label).join(" and ")} below to use it.
+            </p>
+          ) : null}
+          {ai.source === "workspace" ? (
+            <button
+              type="button"
+              disabled={providerBusy}
+              onClick={() => changeAiProvider(null)}
+              className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:opacity-50"
+            >
+              Use server default ({labelFor(ai.serverDefault)})
+            </button>
+          ) : (
+            <p className="text-xs text-muted-foreground">Following the server default.</p>
+          )}
           {providerError ? <p className="text-xs text-red-600 dark:text-red-400">{providerError}</p> : null}
         </div>
       ) : null}

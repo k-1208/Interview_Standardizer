@@ -1,5 +1,6 @@
 import { prisma } from '../utils/prismaClient.js';
 import { HttpError } from '../utils/httpError.js';
+import { isModelOption, modelOptions, SERVER_DEFAULT_MODELS } from '../config/aiModels.js';
 import { decryptSecret, encryptSecret, isSecretBoxConfigured } from '../utils/secretBox.js';
 import type { AiProvider, ApiKeyProvider } from '../../generated/prisma/enums.js';
 
@@ -198,8 +199,17 @@ const hasKeyFor = async (workspaceId: number, provider: AiProvider) =>
   Boolean(process.env[API_KEY_PROVIDERS[provider].envVar]?.trim()) ||
   (await prisma.workspaceApiKey.count({ where: { workspaceId, provider } })) > 0;
 
+const selectAi = { aiProvider: true, geminiModel: true, openaiModel: true } as const;
+type AiChoice = { aiProvider: AiProvider | null; geminiModel: string | null; openaiModel: string | null } | null;
+
+/** The workspace's saved model, unless it has since been dropped from the list. */
+const savedModel = (choice: AiChoice, provider: AiProvider) => {
+  const model = provider === 'gemini' ? choice?.geminiModel : choice?.openaiModel;
+  return isModelOption(provider, model) ? model : null;
+};
+
 export async function getWorkspaceAiProviderSetting(workspaceId: number) {
-  const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { aiProvider: true } });
+  const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: selectAi });
   const selected = workspace?.aiProvider ?? null;
   return {
     /** The provider in use: the workspace's choice, else the server default. */
@@ -207,8 +217,28 @@ export async function getWorkspaceAiProviderSetting(workspaceId: number) {
     /** 'workspace' = chosen in Settings; 'server' = following the server default. */
     source: selected ? ('workspace' as const) : ('server' as const),
     serverDefault: serverDefaultAiProvider(),
-    options: (Object.keys(AI_PROVIDERS) as AiProvider[]).map((provider) => ({ provider, label: AI_PROVIDERS[provider].label })),
+    options: (Object.keys(AI_PROVIDERS) as AiProvider[]).map((provider) => ({
+      provider,
+      label: AI_PROVIDERS[provider].label,
+      /** Model chosen in Settings; null = defaultModel. */
+      model: savedModel(workspace, provider),
+      defaultModel: SERVER_DEFAULT_MODELS[provider],
+      models: modelOptions(provider),
+    })),
   };
+}
+
+/** Choose the model used when `provider` is active; null goes back to the server default. */
+export async function setWorkspaceAiModel(workspaceId: number, provider: unknown, model: unknown, userId: number) {
+  if (!isAiProvider(provider)) throw new HttpError(400, 'Unknown AI provider');
+  if (model !== null && !isModelOption(provider, model)) throw new HttpError(400, 'Unknown AI model');
+  await prisma.workspace.update({
+    where: { id: workspaceId },
+    data: provider === 'gemini' ? { geminiModel: model } : { openaiModel: model },
+  });
+  selectionCache.delete(workspaceId);
+  console.log('[apiKeys] AI model updated', { workspaceId, provider, model, userId });
+  return getWorkspaceAiProviderSetting(workspaceId);
 }
 
 /** Choose the workspace's AI provider; null goes back to the server default. */
@@ -222,19 +252,21 @@ export async function setWorkspaceAiProvider(workspaceId: number, value: unknown
     );
   }
   await prisma.workspace.update({ where: { id: workspaceId }, data: { aiProvider: value } });
-  providerCache.delete(workspaceId);
+  selectionCache.delete(workspaceId);
   console.log('[apiKeys] AI provider updated', { workspaceId, provider: value, userId });
   return getWorkspaceAiProviderSetting(workspaceId);
 }
 
-const providerCache = new Map<number, { value: AiProvider; expiresAt: number }>();
+type AiSelection = { provider: AiProvider; model: string };
+const selectionCache = new Map<number, { value: AiSelection; expiresAt: number }>();
 
-/** The AI provider a workspace's AI calls go to (cached like keys, so workers follow within a minute). */
-export async function resolveAiProvider(workspaceId: number): Promise<AiProvider> {
-  const hit = providerCache.get(workspaceId);
+/** The provider and model a workspace's AI calls use (cached like keys, so workers follow within a minute). */
+export async function resolveAiSelection(workspaceId: number): Promise<AiSelection> {
+  const hit = selectionCache.get(workspaceId);
   if (hit && hit.expiresAt > Date.now()) return hit.value;
-  const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { aiProvider: true } });
-  const value = workspace?.aiProvider ?? serverDefaultAiProvider();
-  providerCache.set(workspaceId, { value, expiresAt: Date.now() + CACHE_TTL_MS });
+  const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: selectAi });
+  const provider = workspace?.aiProvider ?? serverDefaultAiProvider();
+  const value = { provider, model: savedModel(workspace, provider) ?? SERVER_DEFAULT_MODELS[provider] };
+  selectionCache.set(workspaceId, { value, expiresAt: Date.now() + CACHE_TTL_MS });
   return value;
 }

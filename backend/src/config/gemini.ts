@@ -5,24 +5,20 @@ import {
   type GenerativeModel,
 } from '@google/generative-ai';
 import { HttpError } from '../utils/httpError.js';
-import { resolveAiProvider, resolveApiKey, type AiProvider } from '../service/apiKey.service.js';
+import { resolveAiSelection, resolveApiKey, type AiProvider } from '../service/apiKey.service.js';
 import { createOpenAIModel, OpenAIApiError, OpenAITimeoutError } from './openai.js';
 
 // The AI layer. Each workspace picks its provider (Gemini or OpenAI) in Settings →
 // API keys; the server default is AI_PROVIDER. Keys come from the workspace's own
 // settings, falling back to GEMINI_API_KEY / OPENAI_API_KEY in the environment.
 
-export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
-export const GEMINI_EVALUATION_MODEL = process.env.GEMINI_EVALUATION_MODEL || 'gemini-2.0-flash';
-export const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-5-mini';
-export const OPENAI_EVALUATION_MODEL = process.env.OPENAI_EVALUATION_MODEL || OPENAI_MODEL;
-
 /** 'default' does the main work; 'evaluation' is the cheaper model that grades AI output. */
 export type ModelTier = 'default' | 'evaluation';
 
-const MODELS: Record<AiProvider, Record<ModelTier, string>> = {
-  gemini: { default: GEMINI_MODEL, evaluation: GEMINI_EVALUATION_MODEL },
-  openai: { default: OPENAI_MODEL, evaluation: OPENAI_EVALUATION_MODEL },
+// Optional separate model for grading; otherwise grading uses the workspace's model.
+const EVALUATION_MODELS: Record<AiProvider, string | undefined> = {
+  gemini: process.env.GEMINI_EVALUATION_MODEL?.trim() || undefined,
+  openai: process.env.OPENAI_EVALUATION_MODEL?.trim() || undefined,
 };
 
 // One client per distinct key (workspaces can bring their own).
@@ -61,8 +57,8 @@ export type AiModel = {
 
 /** A model from the workspace's chosen AI provider, bound to its API key (or the server default). */
 export const getAiModel = async (workspaceId: number, tier: ModelTier = 'default', timeoutMs?: number): Promise<AiModel> => {
-  const provider = await resolveAiProvider(workspaceId);
-  const model = MODELS[provider][tier];
+  const { provider, model: selected } = await resolveAiSelection(workspaceId);
+  const model = (tier === 'evaluation' && EVALUATION_MODELS[provider]) || selected;
   const apiKey = await resolveApiKey(workspaceId, provider);
   if (provider === 'openai') {
     // The adapter returns the subset of Gemini's response shape the app reads.
@@ -182,7 +178,7 @@ const openAIHttpError = (error: OpenAIApiError): HttpError | null => {
     return new HttpError(502, 'The OpenAI API key was rejected for this model. Ask an admin to check Settings → API keys.');
   }
   if (error.status === 404 && error.code === 'model_not_found') {
-    return new HttpError(502, 'The configured OpenAI model is not available to this API key. Ask an admin to check the key or the OPENAI_MODEL setting.');
+    return new HttpError(502, 'The configured OpenAI model is not available to this API key. Ask an admin to pick another model or check the key (Settings → API keys).');
   }
   if (error.code === 'refusal' || error.code === 'content_filter') return new HttpError(422, DECLINED_MESSAGE);
   if (error.status >= 500) return new HttpError(503, UNAVAILABLE_MESSAGE);
@@ -206,6 +202,9 @@ export function aiHttpError(error: unknown): HttpError | null {
   }
   if (fetchErr.status === 401 || fetchErr.status === 403) {
     return new HttpError(502, 'The Gemini API key was rejected. Ask an admin to check Settings → API keys.');
+  }
+  if (fetchErr.status === 404) {
+    return new HttpError(502, 'The configured Gemini model is not available. Ask an admin to pick another model (Settings → API keys).');
   }
   if (fetchErr.status === 400 && /safety|blocked/i.test(fetchErr.message)) {
     return new HttpError(422, DECLINED_MESSAGE);

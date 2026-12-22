@@ -10,7 +10,14 @@ export interface WorkspaceAiProviderSetting {
 	/** workspace = chosen in Settings; server = following the server default */
 	source: 'workspace' | 'server';
 	serverDefault: AiProvider;
-	options: { provider: AiProvider; label: string }[];
+	options: {
+		provider: AiProvider;
+		label: string;
+		/** Model chosen in Settings; null = defaultModel */
+		model: string | null;
+		defaultModel: string;
+		models: { id: string; label: string; description: string }[];
+	}[];
 }
 
 export interface WorkspaceApiKey {
@@ -73,4 +80,11 @@ export const updateWorkspaceAiProvider = (workspaceId: number, provider: AiProvi
 	request<WorkspaceAiProviderSetting>(`/api/workspaces/${workspaceId}/ai-provider`, {
 		method: 'PUT',
 		body: JSON.stringify({ provider }),
+	});
+
+/** The model used when `provider` is active. Pass null to follow the server default again. */
+export const updateWorkspaceAiModel = (workspaceId: number, provider: AiProvider, model: string | null) =>
+	request<WorkspaceAiProviderSetting>(`/api/workspaces/${workspaceId}/ai-model`, {
+		method: 'PUT',
+		body: JSON.stringify({ provider, model }),
 	});

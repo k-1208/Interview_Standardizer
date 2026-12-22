@@ -32,7 +32,7 @@ if (process.env.EVALUATION_TEST_CHILD) {
     }
     const eca = [];
     const cca = evidence.includes('INVALID') ? [{
-      criterionId: 'CCA-8.1', accomplishmentKey: 'fixture', rationale: 'PRIVATE_RATIONALE_MARKER',
+      criterionId: 'CCA-8.1', title: 'Fixture', accomplishmentKey: 'fixture', rationale: 'PRIVATE_RATIONALE_MARKER',
       citations: [{ sourceId: sources[0].id, quote: 'PRIVATE_QUOTE_MARKER' }],
     }] : [];
     return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({
@@ -125,7 +125,8 @@ if (process.env.EVALUATION_TEST_CHILD) {
       assert.match((await waitFor(invalid, 'failed')).message, /Evaluation reference/);
       await stop(second);
 
-      assert.equal(requests.filter((item) => item.includes('RESTART')).length, 2);
+      // The rate-limited job makes 3 quick tries (generateWithRetry), then 1 after the restart.
+      assert.equal(requests.filter((item) => item.includes('RESTART')).length, 4);
       assert.equal(requests.filter((item) => item.includes('TIMEOUT')).length, 2);
       assert.equal(requests.filter((item) => item.includes('INVALID')).length, 1);
       assert.equal((await getCandidateEvaluation(timedOut, membership, true)).state, 'ready');
